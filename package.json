@@ -1,0 +1,10 @@
+{
+  "name": "tapis-monorepo",
+  "private": true,
+  "scripts": {
+    "dev:web": "pnpm --filter @tapis/web dev",
+    "dev:api": "uv run --project apps/api uvicorn app.main:app --reload --host 0.0.0.0 --port 8000",
+    "build:web": "pnpm --filter @tapis/web build",
+    "typecheck:web": "pnpm --filter @tapis/web typecheck"
+  }
+}

@@ -1,0 +1,37 @@
+[project]
+name = "tapis-api"
+version = "0.1.0"
+description = "Backend orchestration layer for Tapis"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "fastapi>=0.115.0",
+  "uvicorn[standard]>=0.34.0",
+  "onnxruntime>=1.20.0",
+  "redis>=5.2.0",
+  "pydantic-settings>=2.7.0",
+  "sse-starlette>=2.2.0",
+  "pymupdf>=1.25.0",
+  "pyzbar>=0.1.9",
+  "pillow>=11.0.0",
+  "imagehash>=4.3.1",
+  "scenedetect>=0.6.5",
+  "c2pa-python>=0.8.0",
+  "scikit-learn>=1.6.0",
+  "lightgbm>=4.5.0",
+  "tokenizers>=0.21.0",
+  "rapidocr-onnxruntime>=1.4.0",
+  "faster-whisper>=1.1.0",
+  "sumy>=0.11.0",
+  "httpx>=0.28.0",
+  "trafilatura>=2.0.0",
+]
+
+[project.optional-dependencies]
+ner = ["gliner>=0.2.16"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
