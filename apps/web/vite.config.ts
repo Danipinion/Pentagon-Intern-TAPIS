@@ -13,12 +13,22 @@ export default defineConfig({
       filename: "sw.ts",
       registerType: "autoUpdate",
       manifest: {
-        name: "Tapis",
-        short_name: "Tapis",
+        name: "TAPIS · Tapis Keruhnya Informasi",
+        short_name: "TAPIS",
+        description:
+          "Aplikasi verifikasi pesan berantai, tautan, PDF, gambar, dan video untuk mendeteksi hoaks, AI sintetik, dan phishing.",
         start_url: "/",
         display: "standalone",
-        background_color: "#ffffff",
-        theme_color: "#111827",
+        background_color: "#F7F8FA",
+        theme_color: "#D91E24",
+        icons: [
+          {
+            src: "/tapis-icon.svg",
+            sizes: "any",
+            type: "image/svg+xml",
+            purpose: "any maskable",
+          },
+        ],
         share_target: {
           action: "/share-target",
           method: "POST",
