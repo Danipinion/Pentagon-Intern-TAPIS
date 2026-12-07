@@ -88,14 +88,12 @@ export interface FileValidationOutcome {
 }
 
 export async function validateAndBuildAttachment(
-  file: File
+  file: File,
 ): Promise<FileValidationOutcome> {
   const lowerName = file.name.toLowerCase();
-  const isPdf =
-    file.type === "application/pdf" || lowerName.endsWith(".pdf");
+  const isPdf = file.type === "application/pdf" || lowerName.endsWith(".pdf");
   const isImage =
-    file.type.startsWith("image/") ||
-    /\.(jpg|jpeg|png|webp)$/i.test(lowerName);
+    file.type.startsWith("image/") || /\.(jpg|jpeg|png|webp)$/i.test(lowerName);
   const isVideo =
     file.type.startsWith("video/") || /\.(mp4|webm|mov)$/i.test(lowerName);
 
@@ -121,7 +119,7 @@ export async function validateAndBuildAttachment(
       attachment: {
         name: file.name,
         sizeBytes: file.size,
-        sizeLabel: `${formatBytes(file.size)} · Siap dipindai`,
+        sizeLabel: `${formatBytes(file.size)}`,
         mimeType: "application/pdf",
       },
     };
@@ -215,14 +213,15 @@ function shortPseudoHash(input: string): string {
 
 export function buildSimulatedAnalysisResult(
   payload: StagingPayload,
-  nextSeqNumber: number
+  nextSeqNumber: number,
 ): AnalysisResult {
   const now = new Date();
   const id = `tap-${Date.now()}`;
   const code = `#TAP-${String(nextSeqNumber).padStart(3, "0")}`;
   const textLower = payload.text.toLowerCase();
   const urlLower = payload.url.toLowerCase();
-  const combined = `${textLower} ${urlLower} ${payload.pdf?.name ?? ""} ${payload.image?.name ?? ""} ${payload.video?.name ?? ""}`.toLowerCase();
+  const combined =
+    `${textLower} ${urlLower} ${payload.pdf?.name ?? ""} ${payload.image?.name ?? ""} ${payload.video?.name ?? ""}`.toLowerCase();
 
   const isSelectedText = Boolean(payload.text.trim() && payload.selected.text);
   const isSelectedUrl = Boolean(payload.url.trim() && payload.selected.url);
@@ -283,7 +282,10 @@ export function buildSimulatedAnalysisResult(
     };
   }
 
-  if (combined.includes("klip_pidato_viral") || combined.includes("subsidi langsung")) {
+  if (
+    combined.includes("klip_pidato_viral") ||
+    combined.includes("subsidi langsung")
+  ) {
     const base = SEED_HISTORY_RECORDS[2];
     return {
       ...base,
@@ -336,8 +338,7 @@ export function buildSimulatedAnalysisResult(
       id,
       code,
       title:
-        payload.text.trim().slice(0, 68) ||
-        `Verifikasi Tautan Resmi ${domain}`,
+        payload.text.trim().slice(0, 68) || `Verifikasi Tautan Resmi ${domain}`,
       timestampLabel: formatWibNow(now),
       createdAt: now.getTime(),
       claimSnippet:
@@ -358,7 +359,7 @@ export function buildSimulatedAnalysisResult(
   // Dynamic fallback simulation for any arbitrary user input
   const hasUrgencySignals =
     /cair|hadiah|gratis|kuota habis|segera|otp|pin|blokir|transfer|menang|daftar cepat/i.test(
-      combined
+      combined,
     );
   const hasSuspiciousDomain =
     isSelectedUrl && /\.(xyz|top|buzz|click|site|online|vip)/i.test(urlLower);

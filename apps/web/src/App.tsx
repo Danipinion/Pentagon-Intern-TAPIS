@@ -8,7 +8,7 @@ import type {
   SseProgressState,
   StagingPayload,
 } from "./types/tapis";
-import { DEFAULT_STAGING_PAYLOAD, SCENARIO_PRESETS } from "./data/scenarios";
+import { SCENARIO_PRESETS } from "./data/scenarios";
 import {
   buildSimulatedAnalysisResult,
   countSelectedSlots,
@@ -60,7 +60,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>("analisis");
   const [phase, setPhase] = useState<AnalysisPhase>("staging");
   const [payload, setPayload] = useState<StagingPayload>(
-    DEFAULT_STAGING_PAYLOAD
+    EMPTY_PAYLOAD
   );
   const [currentResult, setCurrentResult] = useState<AnalysisResult | null>(
     null
