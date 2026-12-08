@@ -1,0 +1,8 @@
+.venv/
+.venv-export/
+.cache/
+__pycache__/
+*.py[cod]
+.env
+models/**/*.onnx
+models/**/tokenizer.json
