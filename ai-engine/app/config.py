@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     MAX_VIDEO_KEYFRAMES: int = 8
     SCRAPE_TIMEOUT_SECONDS: float = 3.0
     MAX_SEARCH_URLS: int = 3
+    CORS_ORIGINS: str = "*"
 
     class Config:
         env_file = ".env"

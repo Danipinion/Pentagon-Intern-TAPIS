@@ -1,0 +1,15 @@
+[Unit]
+Description=SARING AI Engine (FastAPI + ONNX INT8)
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/opt/saring/ai-engine
+ExecStart=/bin/bash /opt/saring/ai-engine/run_server.sh
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

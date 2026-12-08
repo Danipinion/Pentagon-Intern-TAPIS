@@ -1,6 +1,6 @@
 # SARING AI Engine
 
-Layanan backend AI untuk ekstraksi multimodal (**Teks, Link, PDF, Gambar, Video**), deteksi konten sintetik/deepfake, deteksi *phishing/social engineering*, dan verifikasi fakta berbasis pencarian web + NLI Cross-Encoder. Dirancang agar ringan berjalan secara native di **CPU 4 GB RAM tanpa Docker maupun GPU**.
+Layanan backend AI untuk ekstraksi multimodal (**Teks, Link, PDF, Gambar, Video**), deteksi konten sintetik/deepfake, deteksi *phishing/social engineering*, dan verifikasi fakta berbasis pencarian web + NLI Cross-Encoder. Dirancang agar ringan berjalan di **CPU 4 GB RAM tanpa GPU**.
 
 ---
 
@@ -23,59 +23,78 @@ ai-engine/
 │   │   └── fusion.py               # Kalkulasi skor akhir & penyusunan Summary Card
 │   ├── config.py                   # Konfigurasi environment (Pydantic Settings)
 │   ├── schemas.py                  # Skema payload JSON response
-│   └── main.py                     # Entry point FastAPI & background hibernation watchdog
-├── models/                         # Bobot model ONNX INT8 (diisi otomatis oleh setup_models.ps1)
-│   ├── text-ai-detector/           # Xenova/roberta-base-openai-detector (ONNX INT8)
-│   ├── phishing-embedder/          # Xenova/multilingual-e5-small (ONNX INT8)
-│   ├── nli-verifier/               # Xenova/nli-deberta-v3-small (ONNX INT8)
-│   └── image-ai-detector/          # Xenova/vit-base-patch16-224 (ONNX INT8)
+│   └── main.py                     # Entry point FastAPI, CORS & background hibernation watchdog
+├── deploy/
+│   └── saring-ai.service           # Template unit systemd untuk server Linux
+├── models/                         # Bobot model ONNX INT8 (diisi otomatis oleh setup_models)
 ├── scripts/
 │   ├── export_models.py            # Unduh langsung model ONNX pre-quantized tanpa PyTorch
-│   └── setup_models.ps1            # Skrip PowerShell setup model sekali jalan
+│   ├── setup_models.ps1            # Skrip setup model untuk Windows
+│   └── setup_models.sh             # Skrip setup model untuk server Linux
 ├── searxng/settings.yml            # Konfigurasi SearXNG (opsional jika memakai Docker)
 ├── test_samples/                   # File sampel pengujian PDF & gambar poster
 ├── Dockerfile
 ├── docker-compose.yml
-└── run_local.bat                   # Launcher native Windows (tanpa Docker)
+├── run_local.bat                   # Launcher native Windows (development)
+└── run_server.sh                   # Launcher produksi server Linux (tanpa Docker)
 ```
 
 ---
 
 ## 1. Menyiapkan Model AI (ONNX INT8)
 
-Jalankan perintah berikut di `cmd` dari dalam folder `ai-engine` untuk mengunduh langsung file `model_quantized.onnx` dan `tokenizer.json` dari Hugging Face (hemat RAM, tanpa menginstal PyTorch):
-
+**Di Windows (`cmd`):**
 ```cmd
 cd ai-engine
 powershell -ExecutionPolicy Bypass -File scripts\setup_models.ps1
+```
+
+**Di Server Linux (Ubuntu/Debian):**
+```bash
+cd ai-engine
+chmod +x scripts/setup_models.sh run_server.sh
+./scripts/setup_models.sh
 ```
 
 ---
 
 ## 2. Menjalankan Layanan
 
-### Opsi A: Tanpa Docker (Windows Native — Direkomendasikan untuk Lokal)
+### Opsi A: Server Linux Tanpa Docker (VPS 4 GB RAM — Direkomendasikan)
 
-```cmd
+Instal paket sistem yang dibutuhkan (`ffmpeg` dan `libzbar0` untuk video & QR code):
+
+```bash
+sudo apt update && sudo apt install -y python3-venv python3-pip ffmpeg libzbar0 libgl1 libglib2.0-0
 cd ai-engine
-run_local.bat
+./run_server.sh
 ```
 
-Skrip ini otomatis membuat `.venv`, mengarahkan cache Hugging Face/pip ke folder lokal `.cache/` (agar tidak memenuhi drive `C:`), menyalin `.env.example` ke `.env`, dan menyalakan server pada **`http://localhost:8001`**.
+Untuk menjalankan otomatis di latar belakang sebagai service (`systemd`):
 
-* Apabila **Redis** belum berjalan di lokal, cache otomatis beralih ke **in-memory TTL cache**.
-* Apabila **SearXNG** belum berjalan di lokal, pencarian fakta otomatis menggunakan **Google News RSS Indonesia** + scraper `trafilatura`.
+```bash
+sudo cp deploy/saring-ai.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now saring-ai
+```
 
-### Opsi B: Menggunakan Docker Compose (Opsional untuk Deployment Server)
+### Opsi B: Menggunakan Docker Compose
 
 ```bash
 cd ai-engine
 docker compose up --build -d
 ```
 
+### Opsi C: Pengembangan Lokal di Windows
+
+```cmd
+cd ai-engine
+run_local.bat
+```
+
 ---
 
-## 3. Spesifikasi Endpoint API (Untuk Integrasi Backend & Frontend)
+## 3. Spesifikasi Endpoint API
 
 * **Health Check:** `GET http://localhost:8001/health`
 * **Swagger UI:** `http://localhost:8001/docs`
@@ -88,14 +107,3 @@ docker compose up --build -d
 * `pdf_file` (`file`, opsional): Dokumen PDF (maks. 15 halaman pertama diproses).
 * `image_file` (`file`, opsional): File gambar JPG/PNG/WebP.
 * `video_file` (`file`, opsional): File video MP4/WebM (membutuhkan `ffmpeg` di `PATH`).
-
----
-
-## 4. Menguji Pipeline dengan Sampel Lokal
-
-Folder `test_samples/` sudah berisi file uji untuk memverifikasi alur *phishing*, tautan tersembunyi PDF, dan OCR gambar:
-
-```cmd
-curl -X POST "http://localhost:8001/api/v1/analyze" -F "pdf_file=@test_samples\test_phishing_hoax.pdf"
-curl -X POST "http://localhost:8001/api/v1/analyze" -F "image_file=@test_samples\Image-test-hoax-aktivasi-ktp-digital.jpg"
-```
