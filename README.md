@@ -23,16 +23,17 @@ Riwayat pemeriksaan disimpan langsung di browser perangkat masing-masing (Indexe
 
 ## Isi folder project
 
-Project ini disusun sebagai monorepo dengan dua bagian utama:
+Project ini disusun sebagai monorepo dengan tiga bagian utama:
 
 - `apps/web`: Tampilan web dan PWA (React, TypeScript, Vite, Tailwind CSS, Service Worker untuk menangkap kiriman dari menu Share OS, penyimpanan lokal IndexedDB, serta konversi kartu hasil ke PNG).
-- `apps/api`: Layanan backend (Python, FastAPI, Uvicorn, Redis, ONNX Runtime, serta pustaka pembaca PDF, QR code, video, OCR, transkrip suara, dan pengambil artikel berita).
+- `apps/api`: Layanan gateway backend (Python, FastAPI, Uvicorn, Redis).
+- `ai-engine`: Mesin inferensi AI multimodal (FastAPI, ONNX Runtime INT8 CPU, PyMuPDF, RapidOCR, `faster-whisper`, `pyzbar`, serta verifikasi fakta berbasis SearXNG / Google News RSS dan NLI Cross-Encoder) yang berjalan di port `8001` dengan manajemen memori *lazy hibernation* untuk mesin 4 GB RAM.
 
-Catatan status saat ini: tampilan frontend di `apps/web` sudah berjalan lengkap dengan skenario uji dan simulasi lokal, sedangkan modul pemrosesan di `apps/api` baru disiapkan kerangka dan dependensinya.
+Catatan status saat ini: tampilan frontend di `apps/web` sudah berjalan lengkap dengan skenario uji dan simulasi lokal, `ai-engine` sudah siap menjalankan deteksi multimodal dan verifikasi fakta secara lokal maupun via Docker, sedangkan lapisan orkestrasi di `apps/api` masih berupa kerangka dasar.
 
 ## Cara menjalankan di komputer lokal
 
-Pastikan di komputer sudah terpasang Node.js, `pnpm`, dan `uv` (untuk Python).
+Pastikan di komputer sudah terpasang Node.js, `pnpm`, dan Python 3.11+ (atau `uv`).
 
 1. Pasang dependensi frontend:
 
@@ -52,14 +53,24 @@ cp .env.example .env
 pnpm dev:web
 ```
 
-4. Jika ingin menjalankan kerangka server API (opsional):
+4. Menyiapkan dan menjalankan AI Engine (`http://localhost:8001`):
+
+```cmd
+cd ai-engine
+powershell -ExecutionPolicy Bypass -File scripts\setup_models.ps1
+run_local.bat
+```
+
+*(Detail struktur folder, endpoint `/api/v1/analyze` & `/api/v1/analyze/stream`, serta opsi Docker Compose tersedia di `ai-engine/README.md`.)*
+
+5. Jika ingin menjalankan kerangka server gateway API di port `8000` (opsional):
 
 ```bash
 uv sync --project apps/api
 pnpm dev:api
 ```
 
-5. Perintah bantu lain di root:
+6. Perintah bantu lain di root:
 
 ```bash
 pnpm typecheck:web
