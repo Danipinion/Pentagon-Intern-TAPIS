@@ -46,7 +46,7 @@ def compute_image_phash(image_path: Path) -> str:
 
 
 def decompose_video(video_bytes: bytes, suffix: str = ".mp4") -> Dict[str, Any]:
-    temp_dir = Path(tempfile.mkdtemp(prefix="saring_vid_"))
+    temp_dir = Path(tempfile.mkdtemp(prefix="tapis_vid_"))
     video_path = temp_dir / f"input{suffix}"
     video_path.write_bytes(video_bytes)
 

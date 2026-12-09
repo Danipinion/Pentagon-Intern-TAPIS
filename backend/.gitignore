@@ -1,0 +1,4 @@
+*.exe
+tapis-backend
+.gocache/
+.env

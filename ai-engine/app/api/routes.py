@@ -74,7 +74,7 @@ async def _run_pipeline(
             collected_urls.extend(pdf_data["urls"])
 
         if image_bytes:
-            tmp_img = Path(tempfile.mktemp(suffix=image_suffix or ".jpg", prefix="saring_img_"))
+            tmp_img = Path(tempfile.mktemp(suffix=image_suffix or ".jpg", prefix="tapis_img_"))
             tmp_img.write_bytes(image_bytes)
             temp_paths.append(tmp_img)
             image_frames.append(tmp_img)

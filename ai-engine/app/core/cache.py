@@ -17,7 +17,7 @@ class AnalysisCache:
         return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
     async def get(self, key: str) -> Optional[Dict[str, Any]]:
-        full_key = f"saring:cache:{key}"
+        full_key = f"tapis:cache:{key}"
         try:
             raw = await self.client.get(full_key)
             if raw:
@@ -32,7 +32,7 @@ class AnalysisCache:
         return None
 
     async def set(self, key: str, payload: Dict[str, Any], ttl: int = settings.CACHE_TTL_SECONDS) -> None:
-        full_key = f"saring:cache:{key}"
+        full_key = f"tapis:cache:{key}"
         serialized = json.dumps(payload, ensure_ascii=False)
         try:
             await self.client.setex(full_key, ttl, serialized)

@@ -3,7 +3,7 @@ from pathlib import Path
 
 
 class Settings(BaseSettings):
-    APP_NAME: str = "SARING AI Engine"
+    APP_NAME: str = "TAPIS AI Engine"
     HOST: str = "0.0.0.0"
     PORT: int = 8001
     MODELS_DIR: Path = Path("models")

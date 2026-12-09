@@ -1,4 +1,4 @@
-# SARING AI Engine
+# TAPIS AI Engine
 
 Layanan backend AI untuk ekstraksi multimodal (**Teks, Link, PDF, Gambar, Video**), deteksi konten sintetik/deepfake, deteksi *phishing/social engineering*, dan verifikasi fakta berbasis pencarian web + NLI Cross-Encoder. Dirancang agar ringan berjalan di **CPU 4 GB RAM tanpa GPU**.
 
@@ -25,7 +25,7 @@ ai-engine/
 │   ├── schemas.py                  # Skema payload JSON response
 │   └── main.py                     # Entry point FastAPI, CORS & background hibernation watchdog
 ├── deploy/
-│   └── saring-ai.service           # Template unit systemd untuk server Linux
+│   └── tapis-ai.service            # Template unit systemd untuk server Linux
 ├── models/                         # Bobot model ONNX INT8 (diisi otomatis oleh setup_models)
 ├── scripts/
 │   ├── export_models.py            # Unduh langsung model ONNX pre-quantized tanpa PyTorch
@@ -33,6 +33,7 @@ ai-engine/
 │   └── setup_models.sh             # Skrip setup model untuk server Linux
 ├── searxng/settings.yml            # Konfigurasi SearXNG (opsional jika memakai Docker)
 ├── test_samples/                   # File sampel pengujian PDF & gambar poster
+├── worker.py                       # Worker stdio JSON-RPC untuk backend Go
 ├── Dockerfile
 ├── docker-compose.yml
 ├── run_local.bat                   # Launcher native Windows (development)
@@ -73,9 +74,9 @@ cd ai-engine
 Untuk menjalankan otomatis di latar belakang sebagai service (`systemd`):
 
 ```bash
-sudo cp deploy/saring-ai.service /etc/systemd/system/
+sudo cp deploy/tapis-ai.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now saring-ai
+sudo systemctl enable --now tapis-ai
 ```
 
 ### Opsi B: Menggunakan Docker Compose

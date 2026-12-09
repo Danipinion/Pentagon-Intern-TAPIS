@@ -1,7 +1,7 @@
 services:
   ai-engine:
     build: .
-    container_name: saring-ai-engine
+    container_name: tapis-ai-engine
     ports:
       - "8001:8001"
     environment:
@@ -19,7 +19,7 @@ services:
 
   searxng:
     image: searxng/searxng:latest
-    container_name: saring-searxng
+    container_name: tapis-searxng
     ports:
       - "8080:8080"
     volumes:
@@ -32,7 +32,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: saring-redis
+    container_name: tapis-redis
     ports:
       - "6379:6379"
     command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
