@@ -1,0 +1,51 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/api/v1}
+    container_name: tapis-web
+    ports:
+      - "${WEB_PORT:-3000}:80"
+    depends_on:
+      ai-engine:
+        condition: service_healthy
+    restart: unless-stopped
+
+  ai-engine:
+    build:
+      context: ./ai-engine
+      dockerfile: Dockerfile
+    container_name: tapis-ai-engine
+    ports:
+      - "${AI_PORT:-8001}:8001"
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - SEARXNG_URL=http://searxng:8080
+      - MODELS_DIR=/app/models
+      - MODEL_IDLE_TTL_SECONDS=${MODEL_IDLE_TTL_SECONDS:-300}
+      - CORS_ORIGINS=${CORS_ORIGINS:-*}
+    volumes:
+      - ./ai-engine/models:/app/models
+    depends_on:
+      - redis
+      - searxng
+    restart: unless-stopped
+
+  searxng:
+    image: searxng/searxng:latest
+    container_name: tapis-searxng
+    volumes:
+      - ./ai-engine/searxng:/etc/searxng:rw
+    environment:
+      - SEARXNG_BASE_URL=${SEARXNG_BASE_URL:-http://localhost:8080/}
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: tapis-redis
+    command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
+    restart: unless-stopped

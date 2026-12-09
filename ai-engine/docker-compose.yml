@@ -9,6 +9,7 @@ services:
       - SEARXNG_URL=http://searxng:8080
       - MODELS_DIR=/app/models
       - MODEL_IDLE_TTL_SECONDS=300
+      - CORS_ORIGINS=${CORS_ORIGINS:-*}
     volumes:
       - ./models:/app/models
     depends_on:
@@ -34,5 +35,5 @@ services:
     container_name: saring-redis
     ports:
       - "6379:6379"
-    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
     restart: unless-stopped

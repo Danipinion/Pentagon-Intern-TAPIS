@@ -1,0 +1,13 @@
+.git
+.venv
+.venv-export
+.cache
+node_modules
+dist
+build
+__pycache__
+*.pyc
+.env
+.env.local
+Hasil Sementara.md.pdf
+ai-engine/test_samples

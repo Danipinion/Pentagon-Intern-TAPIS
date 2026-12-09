@@ -23,17 +23,16 @@ Riwayat pemeriksaan disimpan langsung di browser perangkat masing-masing (Indexe
 
 ## Isi folder project
 
-Project ini disusun sebagai monorepo dengan tiga bagian utama:
+Project ini disusun sebagai monorepo dengan bagian utama berikut:
 
 - `apps/web`: Tampilan web dan PWA (React, TypeScript, Vite, Tailwind CSS, Service Worker untuk menangkap kiriman dari menu Share OS, penyimpanan lokal IndexedDB, serta konversi kartu hasil ke PNG).
-- `apps/api`: Layanan gateway backend (Python, FastAPI, Uvicorn, Redis).
-- `ai-engine`: Mesin inferensi AI multimodal (FastAPI, ONNX Runtime INT8 CPU, PyMuPDF, RapidOCR, `faster-whisper`, `pyzbar`, serta verifikasi fakta berbasis SearXNG / Google News RSS dan NLI Cross-Encoder) yang berjalan di port `8001` dengan manajemen memori *lazy hibernation* untuk mesin 4 GB RAM.
-
-Catatan status saat ini: tampilan frontend di `apps/web` sudah berjalan lengkap dengan skenario uji dan simulasi lokal, `ai-engine` sudah siap menjalankan deteksi multimodal dan verifikasi fakta secara lokal maupun via Docker, sedangkan lapisan orkestrasi di `apps/api` masih berupa kerangka dasar.
+- `ai-engine`: Layanan backend utama & mesin inferensi AI multimodal (FastAPI, ONNX Runtime INT8 CPU, PyMuPDF, RapidOCR, `faster-whisper`, `pyzbar`, serta verifikasi fakta berbasis SearXNG / Google News RSS dan NLI Cross-Encoder) yang berjalan di port `8001` dengan manajemen memori *lazy hibernation* untuk mesin 4 GB RAM.
+- `apps/api`: Kerangka gateway opsional (placeholder awal).
+- `docker-compose.yml`: Orkestrasi penuh seluruh layanan (`web` via Nginx reverse proxy, `ai-engine`, `searxng`, dan `redis`).
 
 ## Cara menjalankan di komputer lokal
 
-Pastikan di komputer sudah terpasang Node.js, `pnpm`, dan Python 3.11+ (atau `uv`).
+Pastikan di komputer sudah terpasang Node.js, `pnpm`, dan Python 3.11+.
 
 1. Pasang dependensi frontend:
 
@@ -61,20 +60,30 @@ powershell -ExecutionPolicy Bypass -File scripts\setup_models.ps1
 run_local.bat
 ```
 
-*(Detail struktur folder, endpoint `/api/v1/analyze` & `/api/v1/analyze/stream`, serta opsi Docker Compose tersedia di `ai-engine/README.md`.)*
+*(Detail struktur folder, endpoint `/api/v1/analyze` & `/api/v1/analyze/stream`, serta setup Linux systemd tersedia di `ai-engine/README.md`.)*
 
-5. Jika ingin menjalankan kerangka server gateway API di port `8000` (opsional):
-
-```bash
-uv sync --project apps/api
-pnpm dev:api
-```
-
-6. Perintah bantu lain di root:
+5. Perintah bantu lain di root:
 
 ```bash
 pnpm typecheck:web
 pnpm build:web
+```
+
+## Menjalankan di server dengan Docker Compose
+
+1. Unduh bobot model ONNX INT8 ke `ai-engine/models/` terlebih dahulu:
+
+```bash
+cd ai-engine
+chmod +x scripts/setup_models.sh
+./scripts/setup_models.sh
+cd ..
+```
+
+2. Jalankan seluruh layanan (`web` di port `3000`, `ai-engine` di port `8001`, `searxng`, dan `redis`):
+
+```bash
+docker compose up --build -d
 ```
 
 ## Batas unggah aman
