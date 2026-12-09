@@ -26,13 +26,13 @@ Riwayat pemeriksaan disimpan langsung di browser perangkat masing-masing (Indexe
 Project ini disusun sebagai monorepo dengan bagian utama berikut:
 
 - `apps/web`: Tampilan web dan PWA (React, TypeScript, Vite, Tailwind CSS, Service Worker untuk menangkap kiriman dari menu Share OS, penyimpanan lokal IndexedDB, serta konversi kartu hasil ke PNG).
-- `ai-engine`: Layanan backend utama & mesin inferensi AI multimodal (FastAPI, ONNX Runtime INT8 CPU, PyMuPDF, RapidOCR, `faster-whisper`, `pyzbar`, serta verifikasi fakta berbasis SearXNG / Google News RSS dan NLI Cross-Encoder) yang berjalan di port `8001` dengan manajemen memori *lazy hibernation* untuk mesin 4 GB RAM.
-- `apps/api`: Kerangka gateway opsional (placeholder awal).
-- `docker-compose.yml`: Orkestrasi penuh seluruh layanan (`web` via Nginx reverse proxy, `ai-engine`, `searxng`, dan `redis`).
+- `backend`: Server HTTP & SSE utama berbahasa **Go** (`port 8001`) untuk routing multipart, caching Redis/in-memory, deteksi phishing/klaim, serta pencarian & scraping berita paralel.
+- `ai-engine`: Worker inferensi AI multimodal (ONNX Runtime INT8 CPU, PyMuPDF, RapidOCR, `faster-whisper`, `pyzbar`, serta NLI Cross-Encoder) yang dikelola oleh backend Go dengan *auto-hibernation* (5 menit *idle*) agar ringan di mesin 4 GB RAM.
+- `docker-compose.yml`: Orkestrasi penuh seluruh layanan (`web` via Nginx reverse proxy, `backend`, `searxng`, dan `redis`).
 
 ## Cara menjalankan di komputer lokal
 
-Pastikan di komputer sudah terpasang Node.js, `pnpm`, dan Python 3.11+.
+Pastikan di komputer sudah terpasang Node.js, `pnpm`, Go 1.24+, dan Python 3.11+.
 
 1. Pasang dependensi frontend:
 
@@ -52,15 +52,14 @@ cp .env.example .env
 pnpm dev:web
 ```
 
-4. Menyiapkan dan menjalankan AI Engine (`http://localhost:8001`):
+4. Menyiapkan model ONNX & menjalankan Backend Go + AI Engine (`http://localhost:8001`):
 
 ```cmd
 cd ai-engine
 powershell -ExecutionPolicy Bypass -File scripts\setup_models.ps1
+cd ..\backend
 run_local.bat
 ```
-
-*(Detail struktur folder, endpoint `/api/v1/analyze` & `/api/v1/analyze/stream`, serta setup Linux systemd tersedia di `ai-engine/README.md`.)*
 
 5. Perintah bantu lain di root:
 
@@ -80,7 +79,7 @@ chmod +x scripts/setup_models.sh
 cd ..
 ```
 
-2. Jalankan seluruh layanan (`web` di port `3000`, `ai-engine` di port `8001`, `searxng`, dan `redis`):
+2. Jalankan seluruh layanan (`web` di port `3000`, `backend` di port `8001`, `searxng`, dan `redis`):
 
 ```bash
 docker compose up --build -d

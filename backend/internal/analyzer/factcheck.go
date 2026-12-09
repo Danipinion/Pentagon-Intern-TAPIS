@@ -2,11 +2,13 @@ package analyzer
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"html"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -20,24 +22,39 @@ import (
 )
 
 var (
-	blockedDomains = []string{"facebook.com", "instagram.com", "tiktok.com", "x.com", "twitter.com", "youtube.com"}
+	blockedDomains = []string{
+		"facebook.com", "instagram.com", "tiktok.com", "x.com", "twitter.com",
+		"youtube.com", "pinterest.com", "linkedin.com", "duckduckgo.com", "bing.com",
+	}
 
 	stopwords = map[string]bool{
 		"yang": true, "dan": true, "di": true, "ke": true, "dari": true, "pada": true, "untuk": true, "dengan": true, "adalah": true,
 		"ini": true, "itu": true, "bahwa": true, "mulai": true, "seluruh": true, "warga": true, "wajib": true, "secara": true,
 		"melalui": true, "resmi": true, "mengumumkan": true, "sebesar": true, "tahun": true, "bulan": true, "hari": true,
 		"akan": true, "telah": true, "sudah": true, "bisa": true, "dapat": true, "harus": true, "dalam": true, "atau": true,
+		"anda": true, "saya": true, "kami": true, "kita": true, "mereka": true, "dia": true, "beliau": true,
+		"juta": true, "ribu": true, "miliar": true, "triliun": true, "rupiah": true, "rp": true,
 		"indonesia": true, "pemerintah": true, "pendaftaran": true, "transfer": true, "pribadi": true, "aktivasi": true,
 		"mewajibkan": true, "membayar": true, "dikenakan": true, "berlaku": true, "terbaru": true, "masyarakat": true,
 		"januari": true, "februari": true, "maret": true, "april": true, "mei": true, "juni": true, "juli": true,
 		"agustus": true, "september": true, "oktober": true, "november": true, "desember": true,
-		"biaya": true, "gratis": true, "online": true, "cara": true, "syarat": true, "info": true, "berita": true,
+		"online": true, "cara": true, "info": true, "berita": true, "nomor": true, "pengambilan": true, "segera": true, "hubungi": true,
+		"breaking": true, "news": true, "pengumuman": true, "dinonaktifkan": true, "diblokir": true, "layanan": true, "perbankan": true,
+		"mendaftar": true, "tidak": true, "jam": true,
 	}
 
-	debunkRegex    = regexp.MustCompile(`(?i)(\[hoaks\]|\[cek fakta\]|\bhoaks\b|\bhoax\b|tidak benar|faktanya|disinformasi|penipuan)`)
-	htmlTagRegex   = regexp.MustCompile(`<[^>]+>`)
-	scriptStyleRe  = regexp.MustCompile(`(?is)<(script|style|noscript)[^>]*>.*?</(script|style|noscript)>`)
-	nonWordCleanRe = regexp.MustCompile(`[^\p{L}\p{N}\s]+`)
+	feeClaimRegex     = regexp.MustCompile(`(?i)\b(biaya|tarif|bayar|membayar|dikenakan|administrasi|rp)\b`)
+	freePolicyRegex   = regexp.MustCompile(`(?i)\b(gratis|tidak dipungut biaya|tidak dikenakan biaya|tanpa biaya|bebas biaya|tidak berbayar|cuma-cuma)\b`)
+	paragraphRegex    = regexp.MustCompile(`(?is)<p[^>]*>(.*?)</p>`)
+	htmlTagRegex      = regexp.MustCompile(`<[^>]+>`)
+	scriptStyleRe     = regexp.MustCompile(`(?is)<(script|style|noscript|nav|header|footer)[^>]*>.*?</(script|style|noscript|nav|header|footer)>`)
+	nonWordCleanRe    = regexp.MustCompile(`[^\p{L}\p{N}\s]+`)
+	embeddedURLRe     = regexp.MustCompile(`https?://[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]+`)
+	ddgResultRe       = regexp.MustCompile(`(?is)<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>`)
+	ddgSnippetRe      = regexp.MustCompile(`(?is)<a[^>]+class="result__snippet"[^>]*>(.*?)</a>|<div[^>]+class="result__snippet"[^>]*>(.*?)</div>`)
+	bingResultBlockRe = regexp.MustCompile(`(?is)<li[^>]+class="[^"]*\bb_algo\b[^"]*"[^>]*>(.*?)</li>`)
+	bingAnchorRe      = regexp.MustCompile(`(?is)<h2[^>]*>.*?<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>`)
+	bingCaptionRe     = regexp.MustCompile(`(?is)<div[^>]+class="[^"]*\bb_caption\b[^"]*"[^>]*>(.*?)</div>`)
 )
 
 type searchCandidate struct {
@@ -61,7 +78,7 @@ type rssFeed struct {
 }
 
 func extractCoreKeywords(claim string) []string {
-	clean := nonWordCleanRe.ReplaceAllString(claim, " ")
+	clean := nonWordCleanRe.ReplaceAllString(normalizeOCRText(claim), " ")
 	tokens := strings.Fields(clean)
 	var acronyms, proper, other []string
 
@@ -103,13 +120,36 @@ func hasLetter(s string) bool {
 
 func buildSearchQueries(claim string) []string {
 	kw := extractCoreKeywords(claim)
+	isFeeClaim := feeClaimRegex.MatchString(claim)
+
 	if len(kw) >= 2 {
-		pair := fmt.Sprintf(`"%s" "%s"`, kw[0], kw[1])
-		plain := fmt.Sprintf("%s %s", kw[0], kw[1])
-		return UniqueStrings([]string{pair + " hoaks", plain + " hoaks", plain})
+		topic := fmt.Sprintf("%s %s", kw[0], kw[1])
+		if isFeeClaim {
+			return UniqueStrings([]string{
+				topic + " berbayar hoaks",
+				topic + " gratis tidak dipungut biaya",
+				fmt.Sprintf(`"%s" "%s" hoaks`, kw[0], kw[1]),
+				topic + " biaya resmi",
+			})
+		}
+		if len(kw) >= 3 {
+			return UniqueStrings([]string{
+				fmt.Sprintf("%s %s %s", kw[0], kw[1], kw[2]),
+				fmt.Sprintf(`"%s" "%s" hoaks`, kw[0], kw[1]),
+				topic,
+			})
+		}
+		return UniqueStrings([]string{
+			topic + " resmi",
+			fmt.Sprintf(`"%s" "%s" hoaks`, kw[0], kw[1]),
+			topic,
+		})
 	}
 	if len(kw) == 1 {
-		return UniqueStrings([]string{fmt.Sprintf(`"%s" hoaks`, kw[0]), kw[0]})
+		if isFeeClaim {
+			return UniqueStrings([]string{kw[0] + " berbayar hoaks", kw[0] + " gratis biaya", kw[0]})
+		}
+		return UniqueStrings([]string{kw[0] + " resmi", fmt.Sprintf(`"%s" hoaks`, kw[0]), kw[0]})
 	}
 	limit := len(claim)
 	if limit > 80 {
@@ -123,11 +163,48 @@ func isRelevantToClaim(text string, keywords []string) bool {
 		return true
 	}
 	lowered := strings.ToLower(text)
-	if len(keywords) >= 2 {
-		return strings.Contains(lowered, strings.ToLower(keywords[0])) &&
-			strings.Contains(lowered, strings.ToLower(keywords[1]))
+	if !strings.Contains(lowered, strings.ToLower(keywords[0])) {
+		return false
 	}
-	return strings.Contains(lowered, strings.ToLower(keywords[0]))
+	if len(keywords) >= 2 {
+		for _, k := range keywords[1:] {
+			if strings.Contains(lowered, strings.ToLower(k)) {
+				return true
+			}
+		}
+		return false
+	}
+	return true
+}
+
+func sentenceMatchesAspect(sentence string, keywords []string, isFeeClaim bool) bool {
+	lowered := strings.ToLower(sentence)
+	if isFeeClaim {
+		if strings.Contains(lowered, "gratis") ||
+			strings.Contains(lowered, "tidak dipungut") ||
+			strings.Contains(lowered, "tidak dikenakan") ||
+			strings.Contains(lowered, "tanpa biaya") ||
+			strings.Contains(lowered, "bebas biaya") ||
+			strings.Contains(lowered, "cuma-cuma") ||
+			strings.Contains(lowered, "biaya") ||
+			strings.Contains(lowered, "tarif") ||
+			strings.Contains(lowered, "bayar") ||
+			strings.Contains(lowered, "hoaks") ||
+			strings.Contains(lowered, "tidak benar") {
+			return true
+		}
+	}
+	if len(keywords) < 2 {
+		return true
+	}
+	for _, extra := range keywords[1:] {
+		if strings.Contains(lowered, strings.ToLower(extra)) {
+			return true
+		}
+	}
+	return strings.Contains(lowered, "hoaks") ||
+		strings.Contains(lowered, "tidak benar") ||
+		strings.Contains(lowered, "faktanya")
 }
 
 func VerifyClaimsOnline(
@@ -151,17 +228,12 @@ func VerifyClaimsOnline(
 	bestScore := 0.0
 	overallStatus := "Unverified"
 
-	limitClaims := len(claims)
-	if limitClaims > 2 {
-		limitClaims = 2
-	}
+	claim := claims[0]
+	keywords := extractCoreKeywords(claim)
+	isFeeClaim := feeClaimRegex.MatchString(claim)
+	items := querySearchEngine(ctx, client, searxngURL, claim, keywords, maxURLs)
 
-	for _, claim := range claims[:limitClaims] {
-		items := querySearchEngine(ctx, client, searxngURL, claim, maxURLs)
-		if len(items) == 0 {
-			continue
-		}
-
+	if len(items) > 0 {
 		texts := make([]string, len(items))
 		var wg sync.WaitGroup
 		for idx, item := range items {
@@ -175,47 +247,69 @@ func VerifyClaimsOnline(
 
 		for idx, item := range items {
 			articleText := texts[idx]
+			if !isRelevantToClaim(item.Title+" "+articleText, keywords) {
+				continue
+			}
+
 			rawSents := sentenceSplitRe.Split(articleText, -1)
 			var sentences []string
 			for _, s := range rawSents {
 				trimmed := strings.TrimSpace(s)
-				if len(strings.Fields(trimmed)) >= 5 {
+				words := strings.Fields(trimmed)
+				if len(words) >= 6 && len(words) <= 45 && sentenceMatchesAspect(trimmed, keywords, isFeeClaim) {
 					sentences = append(sentences, trimmed)
-					if len(sentences) >= 10 {
+					if len(sentences) >= 14 {
 						break
 					}
 				}
 			}
-			if len(sentences) == 0 && item.Snippet != "" {
-				sentences = []string{item.Snippet}
+			if len(sentences) == 0 {
+				for _, s := range rawSents {
+					trimmed := strings.TrimSpace(s)
+					words := strings.Fields(trimmed)
+					if len(words) >= 6 && len(words) <= 45 {
+						sentences = append(sentences, trimmed)
+						if len(sentences) >= 8 {
+							break
+						}
+					}
+				}
+			}
+			if item.Snippet != "" && len(sentences) < 14 {
+				sentences = append(sentences, item.Snippet)
 			}
 
 			topStance := "Neutral"
 			topScore := 0.0
 			topSent := item.Snippet
 
-			var pairs []worker.NLIPair
-			var pairIndices []int
-
-			for sIdx, sent := range sentences {
-				if debunkRegex.MatchString(sent) {
-					topStance = "Contradiction"
-					topScore = 0.91
-					topSent = sent
-					break
+			if isFeeClaim && !freePolicyRegex.MatchString(claim) && len(keywords) > 0 {
+				for _, sent := range sentences {
+					if freePolicyRegex.MatchString(sent) && strings.Contains(strings.ToLower(sent), strings.ToLower(keywords[0])) {
+						topStance = "Contradiction"
+						topScore = 0.92
+						topSent = sent
+						break
+					}
 				}
-				pairs = append(pairs, worker.NLIPair{Premise: sent, Hypothesis: claim})
-				pairIndices = append(pairIndices, sIdx)
 			}
 
-			if topStance == "Neutral" && ml != nil && len(pairs) > 0 {
+			if topStance == "Neutral" && ml != nil && len(sentences) > 0 {
+				pairs := make([]worker.NLIPair, len(sentences))
+				for sIdx, sent := range sentences {
+					pairs[sIdx] = worker.NLIPair{Premise: sent, Hypothesis: claim}
+				}
 				if nliResults, err := ml.ScoreNLI(pairs); err == nil {
 					for rIdx, res := range nliResults {
-						if res.Stance != "Neutral" && res.Score > topScore {
-							topStance = res.Stance
-							topScore = res.Score
-							topSent = sentences[pairIndices[rIdx]]
+						if res.Stance == "Neutral" || res.Score <= topScore {
+							continue
 						}
+						if res.Stance == "Entailment" && isFeeClaim && !feeClaimRegex.MatchString(sentences[rIdx]) {
+							continue
+						}
+						topStance = res.Stance
+						topScore = res.Score
+						topSent = sentences[rIdx]
 					}
 				}
 			}
@@ -256,14 +350,34 @@ func VerifyClaimsOnline(
 	return overallStatus, bestSentence, evidences
 }
 
-func querySearchEngine(ctx context.Context, client *http.Client, searxngURL, claim string, maxURLs int) []searchCandidate {
-	keywords := extractCoreKeywords(claim)
+func isHostReachable(rawURL string) bool {
+	parsed, err := url.Parse(rawURL)
+	if err != nil || parsed.Host == "" {
+		return false
+	}
+	host := parsed.Host
+	if !strings.Contains(host, ":") {
+		if parsed.Scheme == "https" {
+			host += ":443"
+		} else {
+			host += ":80"
+		}
+	}
+	conn, err := net.DialTimeout("tcp", host, 150*time.Millisecond)
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
+}
+
+func querySearchEngine(ctx context.Context, client *http.Client, searxngURL, claim string, keywords []string, maxURLs int) []searchCandidate {
 	queries := buildSearchQueries(claim)
 
-	if searxngURL != "" {
+	if searxngURL != "" && isHostReachable(searxngURL) {
 		for _, q := range queries {
 			reqURL := fmt.Sprintf("%s/search?q=%s&format=json&categories=news,general", searxngURL, url.QueryEscape(q))
-			reqCtx, cancel := context.WithTimeout(ctx, 1200*time.Millisecond)
+			reqCtx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
 			req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, reqURL, nil)
 			if err != nil {
 				cancel()
@@ -317,7 +431,39 @@ func querySearchEngine(ctx context.Context, client *http.Client, searxngURL, cla
 	}
 
 	for _, q := range queries {
-		rssItems := searchGoogleNewsRSS(ctx, client, q, maxURLs*3)
+		bingItems := searchBingHTML(ctx, client, q, maxURLs*3)
+		var relevant []searchCandidate
+		for _, item := range bingItems {
+			if isRelevantToClaim(item.Title+" "+item.Snippet, keywords) {
+				relevant = append(relevant, item)
+				if len(relevant) >= maxURLs {
+					break
+				}
+			}
+		}
+		if len(relevant) > 0 {
+			return relevant
+		}
+	}
+
+	for _, q := range queries {
+		ddgItems := searchDuckDuckGoHTML(ctx, client, q, maxURLs*3)
+		var relevant []searchCandidate
+		for _, item := range ddgItems {
+			if isRelevantToClaim(item.Title+" "+item.Snippet, keywords) {
+				relevant = append(relevant, item)
+				if len(relevant) >= maxURLs {
+					break
+				}
+			}
+		}
+		if len(relevant) > 0 {
+			return relevant
+		}
+	}
+
+	for _, q := range queries {
+		rssItems := searchGoogleNewsRSS(ctx, client, q, maxURLs*4)
 		var relevant []searchCandidate
 		for _, item := range rssItems {
 			if isRelevantToClaim(item.Title+" "+item.Snippet, keywords) {
@@ -333,6 +479,226 @@ func querySearchEngine(ctx context.Context, client *http.Client, searxngURL, cla
 	}
 
 	return nil
+}
+
+func searchBingHTML(ctx context.Context, client *http.Client, query string, maxItems int) []searchCandidate {
+	params := url.Values{}
+	params.Set("q", query)
+	params.Set("cc", "ID")
+	params.Set("setlang", "id")
+
+	reqCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(
+		reqCtx,
+		http.MethodGet,
+		"https://www.bing.com/search?"+params.Encode(),
+		nil,
+	)
+	if err != nil {
+		return nil
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
+	req.Header.Set("Accept-Language", "id-ID,id;q=0.9,en;q=0.8")
+
+	resp, err := client.Do(req)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		if resp != nil {
+			_ = resp.Body.Close()
+		}
+		return nil
+	}
+	defer resp.Body.Close()
+
+	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+	if err != nil {
+		return nil
+	}
+	body := string(bodyBytes)
+
+	blocks := bingResultBlockRe.FindAllStringSubmatch(body, -1)
+	var results []searchCandidate
+	seen := make(map[string]bool)
+
+	for _, blk := range blocks {
+		if len(blk) < 2 {
+			continue
+		}
+		anchor := bingAnchorRe.FindStringSubmatch(blk[1])
+		if len(anchor) < 3 {
+			continue
+		}
+		rawHref := html.UnescapeString(strings.TrimSpace(anchor[1]))
+		finalURL := unwrapBingRedirect(rawHref)
+		domain := extractHost(finalURL)
+		if domain == "" || isBlockedDomain(domain) || seen[finalURL] {
+			continue
+		}
+		seen[finalURL] = true
+
+		title := strings.Join(strings.Fields(html.UnescapeString(htmlTagRegex.ReplaceAllString(anchor[2], " "))), " ")
+		snippet := title
+		if capMatch := bingCaptionRe.FindStringSubmatch(blk[1]); len(capMatch) >= 2 {
+			cleanCap := strings.Join(strings.Fields(html.UnescapeString(htmlTagRegex.ReplaceAllString(capMatch[1], " "))), " ")
+			if cleanCap != "" {
+				snippet = cleanCap
+			}
+		}
+
+		results = append(results, searchCandidate{
+			Title:   title,
+			URL:     finalURL,
+			Domain:  domain,
+			Snippet: snippet,
+		})
+		if len(results) >= maxItems {
+			break
+		}
+	}
+	return results
+}
+
+func unwrapBingRedirect(rawHref string) string {
+	parsed, err := url.Parse(rawHref)
+	if err != nil {
+		return rawHref
+	}
+	if strings.Contains(parsed.Host, "bing.com") && strings.HasPrefix(parsed.Path, "/ck/") {
+		uParam := parsed.Query().Get("u")
+		if strings.HasPrefix(uParam, "a1") {
+			encoded := strings.TrimPrefix(uParam, "a1")
+			if decoded, err := base64.RawURLEncoding.DecodeString(encoded); err == nil {
+				target := string(decoded)
+				if strings.HasPrefix(target, "http://") || strings.HasPrefix(target, "https://") {
+					return target
+				}
+			}
+		}
+	}
+	return rawHref
+}
+
+func searchDuckDuckGoHTML(ctx context.Context, client *http.Client, query string, maxItems int) []searchCandidate {
+	form := url.Values{}
+	form.Set("q", query)
+	form.Set("kl", "id-id")
+
+	reqCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(
+		reqCtx,
+		http.MethodPost,
+		"https://html.duckduckgo.com/html/",
+		strings.NewReader(form.Encode()),
+	)
+	if err != nil {
+		return nil
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
+
+	resp, err := client.Do(req)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		if resp != nil {
+			_ = resp.Body.Close()
+		}
+		return nil
+	}
+	defer resp.Body.Close()
+
+	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+	if err != nil {
+		return nil
+	}
+	body := string(bodyBytes)
+
+	linkMatches := ddgResultRe.FindAllStringSubmatch(body, -1)
+	snipMatches := ddgSnippetRe.FindAllStringSubmatch(body, -1)
+
+	var results []searchCandidate
+	seenURLs := make(map[string]bool)
+
+	for idx, m := range linkMatches {
+		if len(m) < 3 {
+			continue
+		}
+		rawHref := html.UnescapeString(strings.TrimSpace(m[1]))
+		finalURL := unwrapDDGRedirect(rawHref)
+		domain := extractHost(finalURL)
+		if domain == "" || isBlockedDomain(domain) || seenURLs[finalURL] {
+			continue
+		}
+		seenURLs[finalURL] = true
+
+		title := strings.Join(strings.Fields(html.UnescapeString(htmlTagRegex.ReplaceAllString(m[2], " "))), " ")
+		snippet := title
+		if idx < len(snipMatches) {
+			rawSnip := snipMatches[idx][1]
+			if rawSnip == "" && len(snipMatches[idx]) > 2 {
+				rawSnip = snipMatches[idx][2]
+			}
+			cleanSnip := strings.Join(strings.Fields(html.UnescapeString(htmlTagRegex.ReplaceAllString(rawSnip, " "))), " ")
+			if cleanSnip != "" {
+				snippet = cleanSnip
+			}
+		}
+
+		results = append(results, searchCandidate{
+			Title:   title,
+			URL:     finalURL,
+			Domain:  domain,
+			Snippet: snippet,
+		})
+		if len(results) >= maxItems {
+			break
+		}
+	}
+	return results
+}
+
+func unwrapDDGRedirect(rawHref string) string {
+	if strings.HasPrefix(rawHref, "//") {
+		rawHref = "https:" + rawHref
+	}
+	parsed, err := url.Parse(rawHref)
+	if err != nil {
+		return rawHref
+	}
+	if uddg := parsed.Query().Get("uddg"); uddg != "" {
+		if unescaped, err := url.QueryUnescape(uddg); err == nil {
+			return unescaped
+		}
+		return uddg
+	}
+	return rawHref
+}
+
+func decodeGoogleNewsArticleURL(rawLink string) string {
+	parsed, err := url.Parse(rawLink)
+	if err != nil || !strings.Contains(parsed.Host, "news.google.com") {
+		return rawLink
+	}
+	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+	if len(parts) == 0 {
+		return rawLink
+	}
+	token := parts[len(parts)-1]
+	rawBytes, err := base64.RawURLEncoding.DecodeString(token)
+	if err != nil {
+		rawBytes, err = base64.URLEncoding.DecodeString(token)
+	}
+	if err != nil || len(rawBytes) == 0 {
+		return rawLink
+	}
+	if match := embeddedURLRe.Find(rawBytes); len(match) > 0 {
+		decoded := string(match)
+		if !strings.Contains(decoded, "news.google.com") {
+			return decoded
+		}
+	}
+	return rawLink
 }
 
 func searchGoogleNewsRSS(ctx context.Context, client *http.Client, query string, maxItems int) []searchCandidate {
@@ -374,23 +740,23 @@ func searchGoogleNewsRSS(ctx context.Context, client *http.Client, query string,
 	var results []searchCandidate
 	for _, item := range feed.Channel.Items {
 		title := strings.TrimSpace(item.Title)
-		link := strings.TrimSpace(item.Link)
+		resolvedLink := decodeGoogleNewsArticleURL(strings.TrimSpace(item.Link))
 		cleanDesc := strings.Join(strings.Fields(htmlTagRegex.ReplaceAllString(html.UnescapeString(item.Description), " ")), " ")
 		sourceHost := extractHost(item.Source.URL)
 		if sourceHost == "" {
-			sourceHost = extractHost(link)
+			sourceHost = extractHost(resolvedLink)
 		}
 		if sourceHost == "" {
 			sourceHost = "news.google.com"
 		}
-		if title != "" && link != "" {
+		if title != "" && resolvedLink != "" {
 			snippet := title
 			if cleanDesc != "" && cleanDesc != title {
 				snippet = title + ". " + cleanDesc
 			}
 			results = append(results, searchCandidate{
 				Title:   title,
-				URL:     link,
+				URL:     resolvedLink,
 				Domain:  sourceHost,
 				Snippet: snippet,
 			})
@@ -403,6 +769,9 @@ func searchGoogleNewsRSS(ctx context.Context, client *http.Client, query string,
 }
 
 func scrapeArticle(ctx context.Context, client *http.Client, cand searchCandidate) string {
+	if strings.Contains(cand.URL, "news.google.com") {
+		return cand.Snippet
+	}
 	reqCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
@@ -410,7 +779,7 @@ func scrapeArticle(ctx context.Context, client *http.Client, cand searchCandidat
 	if err != nil {
 		return cand.Snippet
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -418,19 +787,27 @@ func scrapeArticle(ctx context.Context, client *http.Client, cand searchCandidat
 	}
 	defer resp.Body.Close()
 
-	finalURL := resp.Request.URL.String()
-	if resp.StatusCode == http.StatusOK && !strings.Contains(finalURL, "news.google.com") {
+	if resp.StatusCode == http.StatusOK {
 		bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
 		if err == nil {
-			cleaned := scriptStyleRe.ReplaceAllString(string(bodyBytes), " ")
-			cleaned = htmlTagRegex.ReplaceAllString(cleaned, " ")
-			cleaned = html.UnescapeString(cleaned)
-			cleaned = strings.Join(strings.Fields(cleaned), " ")
-			if len(cleaned) > 120 {
-				if len(cleaned) > 3500 {
-					cleaned = cleaned[:3500]
+			noScript := scriptStyleRe.ReplaceAllString(string(bodyBytes), " ")
+			pMatches := paragraphRegex.FindAllStringSubmatch(noScript, -1)
+			var paragraphs []string
+			for _, m := range pMatches {
+				if len(m) < 2 {
+					continue
 				}
-				return cleaned
+				pText := strings.Join(strings.Fields(html.UnescapeString(htmlTagRegex.ReplaceAllString(m[1], " "))), " ")
+				if len(strings.Fields(pText)) >= 6 {
+					paragraphs = append(paragraphs, pText)
+				}
+			}
+			joined := strings.Join(paragraphs, " ")
+			if len(joined) > 120 {
+				if len(joined) > 3500 {
+					joined = joined[:3500]
+				}
+				return joined
 			}
 		}
 	}

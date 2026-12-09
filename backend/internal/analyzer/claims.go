@@ -9,10 +9,35 @@ import (
 )
 
 var (
-	sensationalRegex = regexp.MustCompile(`(?i)(viralkan|sebarkan|terbongkar|mengejutkan|rahasia besar|konspirasi|waspada|bahaya mematikan|100% terbukti|jangan diam)`)
-	factualRegex     = regexp.MustCompile(`(?i)(\b\d{1,4}([.,]\d+)?%?\b|\b(rp|usd|juta|miliar|triliun|tahun|januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|kementerian|pemerintah|who|bpom|komdigi|polri|bank|ktp|bpjs)\b)`)
-	sentenceSplitRe  = regexp.MustCompile(`[.!?]+\s+`)
+	sensationalRegex  = regexp.MustCompile(`(?i)(viralkan|sebarkan|terbongkar|mengejutkan|rahasia besar|konspirasi|waspada|bahaya mematikan|100% terbukti|jangan diam)`)
+	factualRegex      = regexp.MustCompile(`(?i)(\b\d{1,4}([.,]\d+)?%?\b|\b(rp|usd|juta|miliar|triliun|tahun|januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|kementerian|pemerintah|who|bpom|komdigi|polri|bank|ktp|ikd|bpjs|biaya|tarif|gratis|pajak|subsidi|bansos)\b)`)
+	policyTopicRegex  = regexp.MustCompile(`(?i)\b(ktp|ikd|e-ktp|dukcapil|biaya|tarif|gratis|subsidi|bansos|pajak|vaksin|kemensos|komdigi|bpom|ojk|pln|kip)\b`)
+	threatBoilerRegex = regexp.MustCompile(`(?i)(dinonaktifkan|diblokir|24 jam|segera mendaftar|segera hubungi|klik link|tautan berikut)`)
+	sentenceSplitRe   = regexp.MustCompile(`[.!?]+\s+`)
+
+	ocrFixPairs = [][2]string{
+		{"KTPDIGITAL", "KTP digital"},
+		{"DIKENAKANBIAYA", "dikenakan biaya"},
+		{"MULAIDESEMBER", "mulai Desember "},
+		{"PENGUMUMANRESMI", "pengumuman resmi "},
+		{"BREAKINGNEWS", "breaking news "},
+		{"AKTIVASIKTP", "aktivasi KTP "},
+		{"BIAYAADMIN", "biaya admin "},
+	}
+	ocrRpGlueRe          = regexp.MustCompile(`(?i)\bRP(\d)`)
+	ocrLetterDigitGlueRe = regexp.MustCompile(`([A-Za-z]{3,})(\d{2,4})\b`)
 )
+
+func normalizeOCRText(text string) string {
+	out := text
+	for _, pair := range ocrFixPairs {
+		re := regexp.MustCompile(`(?i)` + pair[0])
+		out = re.ReplaceAllString(out, pair[1])
+	}
+	out = ocrRpGlueRe.ReplaceAllString(out, "Rp $1")
+	out = ocrLetterDigitGlueRe.ReplaceAllString(out, "$1 $2")
+	return out
+}
 
 func ComputeLinguisticAnomaly(text string) float64 {
 	trimmed := strings.TrimSpace(text)
@@ -42,12 +67,13 @@ func ComputeLinguisticAnomaly(text string) float64 {
 }
 
 func ExtractCheckworthyClaims(text string, maxClaims int) ([]string, float64) {
-	cleanText := strings.Join(strings.Fields(text), " ")
+	anomaly := ComputeLinguisticAnomaly(text)
+	normalized := normalizeOCRText(text)
+	cleanText := strings.Join(strings.Fields(normalized), " ")
 	if cleanText == "" {
 		return []string{}, 0.0
 	}
 
-	anomaly := ComputeLinguisticAnomaly(cleanText)
 	rawParts := sentenceSplitRe.Split(cleanText, -1)
 	var candidates []string
 	for _, part := range rawParts {
@@ -69,17 +95,29 @@ func ExtractCheckworthyClaims(text string, maxClaims int) ([]string, float64) {
 	}
 
 	type scored struct {
-		markers int
-		length  int
-		sent    string
+		priority int
+		markers  int
+		length   int
+		sent     string
 	}
 	items := make([]scored, 0, len(candidates))
 	for _, c := range candidates {
-		hits := len(factualRegex.FindAllString(c, -1))
-		items = append(items, scored{markers: hits, length: len(c), sent: c})
+		markers := len(factualRegex.FindAllString(c, -1))
+		topicHits := len(policyTopicRegex.FindAllString(c, -1))
+		threatHits := len(threatBoilerRegex.FindAllString(c, -1))
+		priority := markers + (topicHits * 3) - (threatHits * 2)
+		items = append(items, scored{
+			priority: priority,
+			markers:  markers,
+			length:   len(c),
+			sent:     c,
+		})
 	}
 
 	sort.SliceStable(items, func(i, j int) bool {
+		if items[i].priority != items[j].priority {
+			return items[i].priority > items[j].priority
+		}
 		if items[i].markers != items[j].markers {
 			return items[i].markers > items[j].markers
 		}

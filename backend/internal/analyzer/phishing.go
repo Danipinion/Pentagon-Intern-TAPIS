@@ -11,7 +11,10 @@ import (
 var (
 	urlRegex = regexp.MustCompile(`(?i)https?://[^\s<>"')]+`)
 
-	urgencyRegex = regexp.MustCompile(`(?i)(segera|blokir|hadiah|transfer|otp|pin|verifikasi akun|saldo|undian|klaim sekarang|darurat|batas waktu|24 jam|klik link|tautan berikut|apk)`)
+	urgencyRegex = regexp.MustCompile(`(?i)(segera|blokir|hadiah|memenangkan|pemenang|transfer|otp|pin|verifikasi akun|saldo|undian|klaim sekarang|darurat|batas waktu|24 jam|klik link|tautan berikut|apk|hubungi nomor|biaya admin|kode pemenang)`)
+
+	prizeLureRegex   = regexp.MustCompile(`(?i)(memenangkan hadiah|pemenang undian|hadiah uang tunai|hadiah sebesar|dana tunai|bantuan dana tunai|cek tunai|rekening diblokir|akun diblokir)`)
+	contactLureRegex = regexp.MustCompile(`(?i)(hubungi nomor|hubungi wa|whatsapp|no\.?\s*telp|kode unik|kode pin|biaya administrasi|transfer ke|klik tautan|klik link)`)
 
 	suspiciousTLDs = []string{
 		".xyz", ".top", ".buzz", ".click", ".loan", ".tk", ".ml", ".ga", ".cf", ".gq", ".icu", ".vip",
@@ -90,6 +93,19 @@ func ScoreLexicalPhishing(text string, urls []string) float64 {
 	urlScore := ScoreURLsRisk(urls)
 	matches := urgencyRegex.FindAllString(text, -1)
 	lexicalScore := math.Min(float64(len(matches))*0.22, 0.92)
+
+	hasPrizeOrBlock := prizeLureRegex.MatchString(text)
+	hasContactOrAction := contactLureRegex.MatchString(text)
+	if hasPrizeOrBlock && hasContactOrAction {
+		if lexicalScore < 0.88 {
+			lexicalScore = 0.88
+		}
+	} else if hasPrizeOrBlock {
+		if lexicalScore < 0.72 {
+			lexicalScore = 0.72
+		}
+	}
+
 	combined := math.Max(urlScore, lexicalScore)
 	return round4(math.Min(combined, 1.0))
 }

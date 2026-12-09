@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -64,6 +65,17 @@ func NewMLWorker(aiEngineDir, pythonBin, modelsDir string, idleTTLSeconds int) *
 	}
 	go w.hibernationLoop()
 	return w
+}
+
+func (w *MLWorker) WarmupAsync() {
+	go func() {
+		start := time.Now()
+		if err := w.call(map[string]any{"cmd": "warmup"}, nil); err != nil {
+			log.Printf("[MLWorker] background warmup skipped: %v", err)
+			return
+		}
+		log.Printf("[MLWorker] ONNX models pre-warmed in %.2fs", time.Since(start).Seconds())
+	}()
 }
 
 func (w *MLWorker) Close() {

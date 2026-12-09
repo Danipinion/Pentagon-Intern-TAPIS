@@ -15,19 +15,19 @@ services:
 
   ai-engine:
     build:
-      context: ./ai-engine
-      dockerfile: Dockerfile
-    container_name: tapis-ai-engine
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: tapis-backend
     ports:
       - "${AI_PORT:-8001}:8001"
     environment:
       - REDIS_URL=redis://redis:6379/0
       - SEARXNG_URL=http://searxng:8080
-      - MODELS_DIR=/app/models
+      - MODELS_DIR=/app/ai-engine/models
       - MODEL_IDLE_TTL_SECONDS=${MODEL_IDLE_TTL_SECONDS:-300}
       - CORS_ORIGINS=${CORS_ORIGINS:-*}
     volumes:
-      - ./ai-engine/models:/app/models
+      - ./ai-engine/models:/app/ai-engine/models
     depends_on:
       - redis
       - searxng

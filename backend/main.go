@@ -21,6 +21,7 @@ func main() {
 	hybridCache := cache.NewHybridCache(cfg.RedisURL, cfg.CacheTTLSeconds)
 	mlWorker := worker.NewMLWorker(cfg.AIEngineDir, cfg.PythonBin, cfg.ModelsDir, cfg.ModelIdleTTLSeconds)
 	defer mlWorker.Close()
+	mlWorker.WarmupAsync()
 
 	srv := api.NewServer(cfg, hybridCache, mlWorker)
 
