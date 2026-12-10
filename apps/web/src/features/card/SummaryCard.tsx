@@ -98,7 +98,9 @@ export const SummaryCard = forwardRef<HTMLDivElement, SummaryCardProps>(
             <div className="rounded-lg border border-[#E2E6ED] bg-[#F7F8FA] p-3">
               <p className="text-[10px] font-bold tracking-wide text-[#525866]">
                 KLAIM BEREDAR{" "}
-                {result.scenarioTag ? `(${result.scenarioTag.toUpperCase()})` : ""}
+                {result.scenarioTag
+                  ? `(${result.scenarioTag.toUpperCase()})`
+                  : ""}
               </p>
               <p className="mt-1 text-xs leading-relaxed font-medium text-[#0F1115]">
                 {result.claimSnippet}
@@ -113,10 +115,6 @@ export const SummaryCard = forwardRef<HTMLDivElement, SummaryCardProps>(
                 {result.verifiedFactSnippet}
               </p>
             </div>
-
-            <p className="font-mono text-[11px] text-[#525866]">
-              Hash Audit: {result.sha256Short} · Latency {result.latencySec}s
-            </p>
           </div>
         </div>
 
@@ -128,5 +126,5 @@ export const SummaryCard = forwardRef<HTMLDivElement, SummaryCardProps>(
         </div>
       </div>
     );
-  }
+  },
 );

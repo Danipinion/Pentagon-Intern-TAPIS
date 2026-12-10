@@ -1,6 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import type { AnalysisResult } from "../types/tapis";
-import { SEED_HISTORY_RECORDS } from "../data/scenarios";
 
 interface TapisDB extends DBSchema {
   analyses: {
@@ -36,24 +35,6 @@ function getDb(): Promise<IDBPDatabase<TapisDB>> {
   return dbPromise;
 }
 
-export async function seedInitialHistoryIfNeeded(): Promise<void> {
-  const db = await getDb();
-  const seededFlag = await db.get("meta", "seeded-v1");
-  if (seededFlag?.value) return;
-
-  const existingCount = await db.count("analyses");
-  if (existingCount === 0) {
-    const tx = db.transaction(["analyses", "meta"], "readwrite");
-    for (const item of SEED_HISTORY_RECORDS) {
-      await tx.objectStore("analyses").put(item);
-    }
-    await tx.objectStore("meta").put({ key: "seeded-v1", value: true });
-    await tx.done;
-  } else {
-    await db.put("meta", { key: "seeded-v1", value: true });
-  }
-}
-
 export async function getAllHistory(): Promise<AnalysisResult[]> {
   const db = await getDb();
   const items = await db.getAllFromIndex("analyses", "by-created");
@@ -74,17 +55,6 @@ export async function clearAllHistory(): Promise<void> {
   const db = await getDb();
   const tx = db.transaction(["analyses", "meta"], "readwrite");
   await tx.objectStore("analyses").clear();
-  await tx.objectStore("meta").put({ key: "seeded-v1", value: true });
-  await tx.done;
-}
-
-export async function resetSeedHistory(): Promise<void> {
-  const db = await getDb();
-  const tx = db.transaction(["analyses", "meta"], "readwrite");
-  await tx.objectStore("analyses").clear();
-  for (const item of SEED_HISTORY_RECORDS) {
-    await tx.objectStore("analyses").put(item);
-  }
   await tx.objectStore("meta").put({ key: "seeded-v1", value: true });
   await tx.done;
 }

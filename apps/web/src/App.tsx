@@ -20,9 +20,7 @@ import {
   clearAllHistory,
   deleteHistoryItem,
   getAllHistory,
-  resetSeedHistory,
   saveHistoryItem,
-  seedInitialHistoryIfNeeded,
 } from "./lib/db";
 import { TopNav } from "./components/layout/TopNav";
 import { MobileBottomNav } from "./components/layout/MobileBottomNav";
@@ -133,7 +131,6 @@ export default function App() {
     let mounted = true;
     (async () => {
       try {
-        await seedInitialHistoryIfNeeded();
         const list = await getAllHistory();
         if (mounted) {
           setHistoryItems(list);
@@ -442,13 +439,6 @@ export default function App() {
     showToast("Seluruh riwayat lokal berhasil dihapus.", "info");
   };
 
-  const handleRestoreSeed = async () => {
-    await resetSeedHistory();
-    const list = await getAllHistory();
-    setHistoryItems(list);
-    showToast("Data skenario uji dipulihkan ke IndexedDB.", "success");
-  };
-
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-dvh bg-[#F7F8FA] text-[#0F1115]">
@@ -530,7 +520,6 @@ export default function App() {
                   onSelectDetail={(item) => setDetailItem(item)}
                   onDeleteItem={(id) => void handleDeleteHistory(id)}
                   onClearAll={() => void handleClearAllHistory()}
-                  onRestoreSeedData={() => void handleRestoreSeed()}
                   onNotify={showToast}
                 />
               )}

@@ -494,7 +494,7 @@ export function buildSimulatedAnalysisResult(
     code,
     title: snippet,
     verdict: "valid",
-    verdictPillLabel: "INDIKASI AMAN (SIMULASI LOKAL)",
+    verdictPillLabel: "INDIKASI AMAN",
     summaryCardVerdictLabel: "KONTEN AMAN (88%)",
     validPercent: 88,
     riskPercent: 12,

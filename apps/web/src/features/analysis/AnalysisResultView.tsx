@@ -58,7 +58,13 @@ export function AnalysisResultView({
       }
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [result.id, result.isGrayZone, result.shortCircuit, result.pathwayC.skipped, clipboardAutoCopied]);
+  }, [
+    result.id,
+    result.isGrayZone,
+    result.shortCircuit,
+    result.pathwayC.skipped,
+    clipboardAutoCopied,
+  ]);
 
   const handleCopyPng = async () => {
     if (!cardRef.current) return;
@@ -70,7 +76,7 @@ export function AnalysisResultView({
       } else {
         onNotify(
           "Browser membatasi izin clipboard otomatis. Gunakan tombol Unduh PNG.",
-          "info"
+          "info",
         );
       }
     } finally {
@@ -84,7 +90,7 @@ export function AnalysisResultView({
     try {
       await downloadSummaryCardPng(
         cardRef.current,
-        `tapis-${result.code.replace("#", "").toLowerCase()}.png`
+        `tapis-${result.code.replace("#", "").toLowerCase()}.png`,
       );
       onNotify("Kartu PNG berhasil diunduh.", "success");
     } catch {
@@ -101,12 +107,12 @@ export function AnalysisResultView({
       const mode = await shareSummaryCard(
         cardRef.current,
         `TAPIS · ${result.summaryCardVerdictLabel}`,
-        `${result.claimSnippet} | ${result.verifiedFactSnippet}`
+        `${result.claimSnippet} | ${result.verifiedFactSnippet}`,
       );
       if (mode === "fallback-download") {
         onNotify(
           "Web Share file tidak didukung di browser ini; PNG kartu telah diunduh.",
-          "info"
+          "info",
         );
       }
     } catch (err) {
@@ -127,11 +133,6 @@ export function AnalysisResultView({
         exit={{ opacity: 0, y: -8 }}
         className="mx-auto max-w-[760px] space-y-5"
       >
-        <QuickActionHeader
-          onResetToInput={onResetToInput}
-          label="Tersimpan otomatis di Riwayat Lokal (IndexedDB)"
-        />
-
         <section className="space-y-4 rounded-2xl border border-[#FCD34D] bg-[#FFFFFF] p-6">
           <VerdictPill verdict="ambigu" label={result.verdictPillLabel} />
           <ScoreRatioBar
@@ -180,11 +181,6 @@ export function AnalysisResultView({
         exit={{ opacity: 0, y: -8 }}
         className="mx-auto max-w-[760px] space-y-4"
       >
-        <QuickActionHeader
-          onResetToInput={onResetToInput}
-          label="Tersimpan otomatis di Riwayat Lokal (IndexedDB)"
-        />
-
         <div className="flex items-center gap-2.5 rounded-xl border border-[#F87171] bg-[#FEE2E2] px-4 py-3 text-xs font-bold tracking-wide text-[#991B1B]">
           <Zap size={18} aria-hidden="true" className="shrink-0" />
           <span>
@@ -234,8 +230,8 @@ export function AnalysisResultView({
             (Short-Circuit &lt; 0.5s)
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-[#525866]">
-            Pemrosesan dihentikan lebih awal demi mencegah akses tautan
-            phishing dan menghemat sumber daya perangkat.
+            Pemrosesan dihentikan lebih awal demi mencegah akses tautan phishing
+            dan menghemat sumber daya perangkat.
           </p>
         </section>
 
@@ -249,9 +245,7 @@ export function AnalysisResultView({
 
   // Standard 01C 12-Col Split (7 + 5)
   const verdictCardBorder =
-    result.verdict === "valid"
-      ? "border-[#6EE7B7]"
-      : "border-[#FCA5A5]";
+    result.verdict === "valid" ? "border-[#6EE7B7]" : "border-[#FCA5A5]";
 
   return (
     <motion.div
@@ -261,11 +255,6 @@ export function AnalysisResultView({
       transition={{ duration: 0.25 }}
       className="mx-auto max-w-[1120px] space-y-5"
     >
-      <QuickActionHeader
-        onResetToInput={onResetToInput}
-        label="Tersimpan otomatis di Riwayat Lokal (IndexedDB)"
-      />
-
       {/* Mobile Segmented Tab Switcher */}
       <div
         role="tablist"
@@ -319,12 +308,6 @@ export function AnalysisResultView({
               validPercent={result.validPercent}
               riskPercent={result.riskPercent}
             />
-
-            <p className="font-mono text-xs text-[#525866]">
-              Latency: {result.latencySec}s · Hash: {result.sha256Short} ·
-              Short-Circuit Phishing:{" "}
-              {result.shortCircuit ? "Aktif" : "Tidak Aktif"}
-            </p>
           </section>
 
           {/* Kartu Jalur A */}
@@ -459,7 +442,7 @@ export function AnalysisResultView({
           <section className="space-y-4 rounded-2xl border border-[#E2E6ED] bg-[#FFFFFF] p-5">
             <div className="space-y-2">
               <h2 className="font-display text-lg font-bold text-[#0F1115]">
-                Kartu Klarifikasi Siap Sebar (PNG)
+                Kartu Klarifikasi Siap Sebar
               </h2>
 
               <span

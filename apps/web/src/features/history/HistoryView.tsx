@@ -12,7 +12,6 @@ import {
   HardDrive,
   ImageDown,
   Link2,
-  RotateCcw,
   ScanSearch,
   Search,
   Share2,
@@ -39,7 +38,6 @@ interface HistoryViewProps {
   onSelectDetail: (item: AnalysisResult) => void;
   onDeleteItem: (id: string) => void;
   onClearAll: () => void;
-  onRestoreSeedData: () => void;
   onNotify: (text: string, tone?: "success" | "info" | "error") => void;
 }
 
@@ -50,7 +48,6 @@ export function HistoryView({
   onSelectDetail,
   onDeleteItem,
   onClearAll,
-  onRestoreSeedData,
   onNotify,
 }: HistoryViewProps) {
   const [searchQuery, setSearchQuery] = useState("");
@@ -172,14 +169,6 @@ export function HistoryView({
             >
               <ScanSearch size={18} aria-hidden="true" />
               <span>Mulai Analisis Pertama</span>
-            </button>
-            <button
-              type="button"
-              onClick={onRestoreSeedData}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[#717784] bg-[#FFFFFF] px-4 text-xs font-semibold text-[#0F1115] hover:bg-[#F7F8FA]"
-            >
-              <RotateCcw size={15} aria-hidden="true" />
-              <span>Muat Data Skenario Uji</span>
             </button>
           </div>
         </section>
