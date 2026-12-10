@@ -16,6 +16,7 @@ export interface MediaAttachment {
   sizeBytes: number;
   sizeLabel: string;
   mimeType: string;
+  file?: File;
   previewUrl?: string;
   pages?: number;
   durationSec?: number;

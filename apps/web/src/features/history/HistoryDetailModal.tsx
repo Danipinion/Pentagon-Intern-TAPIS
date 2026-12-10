@@ -176,9 +176,9 @@ export function HistoryDetailModal({
               <p className="text-xs leading-relaxed text-[#0F1115]">
                 {item.pathwayC.verbatimQuote}
               </p>
-              {item.pathwayC.sources.map((src) => (
+              {item.pathwayC.sources.map((src, idx) => (
                 <a
-                  key={`${src.domain}-${src.title}`}
+                  key={`${src.domain}-${src.title}-${idx}`}
                   href={src.url}
                   target="_blank"
                   rel="noreferrer"

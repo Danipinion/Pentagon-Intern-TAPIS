@@ -1,9 +1,9 @@
 FROM golang:1.24-alpine AS go-builder
 
 WORKDIR /build
-COPY backend/go.mod ./
-COPY backend/main.go ./
-COPY backend/internal ./internal
+COPY apps/api/go.mod ./
+COPY apps/api/main.go ./
+COPY apps/api/internal ./internal
 
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o /tapis-backend .
 
@@ -28,13 +28,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-COPY ai-engine/requirements.txt ./ai-engine/requirements.txt
+COPY apps/ai-engine/requirements.txt ./ai-engine/requirements.txt
 RUN pip install --upgrade pip && pip install -r ./ai-engine/requirements.txt
 RUN python -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab')"
 
-COPY ai-engine/app ./ai-engine/app
-COPY ai-engine/worker.py ./ai-engine/worker.py
-COPY ai-engine/models ./ai-engine/models
+COPY apps/ai-engine/app ./ai-engine/app
+COPY apps/ai-engine/worker.py ./ai-engine/worker.py
+COPY apps/ai-engine/models ./ai-engine/models
 COPY --from=go-builder /tapis-backend /app/tapis-backend
 
 EXPOSE 8001

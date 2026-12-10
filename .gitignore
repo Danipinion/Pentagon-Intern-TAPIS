@@ -2,11 +2,20 @@
 node_modules/
 .pnpm-store/
 
-# Python
+# Go
+apps/api/tapis-backend
+apps/api/tapis-backend.exe
+*.exe
+
+# Python & AI Engine
 .venv/
+venv/
 __pycache__/
 *.py[cod]
 *.egg-info/
+apps/ai-engine/models/*.onnx
+apps/ai-engine/models/*.bin
+apps/ai-engine/models/*.safetensors
 
 # Build & cache
 dist/

@@ -10,7 +10,7 @@ import type {
 } from "./types/tapis";
 import { SCENARIO_PRESETS } from "./data/scenarios";
 import {
-  buildSimulatedAnalysisResult,
+  analyzePayloadWithApi,
   countSelectedSlots,
   extractFirstUrl,
   formatBytes,
@@ -293,7 +293,6 @@ export default function App() {
       if (selectedCount === 0) return;
 
       const nextSeq = historyItems.length + 17;
-      const simulatedResult = buildSimulatedAnalysisResult(payload, nextSeq);
 
       setActiveTab("analisis");
       setPhase("progress");
@@ -327,92 +326,37 @@ export default function App() {
       }, 100);
       sseTimersRef.current.push(intervalId);
 
-      // Stage 1 done at 550ms
-      const t1 = window.setTimeout(() => {
-        setSseProgress((prev) => ({
-          ...prev,
-          stage1: {
-            status: "done",
-            durationLabel: "0.4s",
-            detail:
-              "Ekstrak teks mentah, URI tersembunyi PDF (PyMuPDF), & metadata Exif/C2PA selesai.",
-          },
-          stage2: {
-            status: "running",
-            pathwayADetail: "Menganalisis pola LLM & piksel...",
-            pathwayBDetail: "Memindai URL & QR Code...",
-            pathwayCDetail: "Menyaring 3 klaim faktual...",
-          },
-        }));
-      }, 550);
-      sseTimersRef.current.push(t1);
-
-      // If simulating SSE drop
       if (simulateError) {
         const tErr = window.setTimeout(() => {
           clearSseTimers();
           setPhase("error");
-        }, 1250);
+        }, 800);
         sseTimersRef.current.push(tErr);
         return;
       }
 
-      // Short-circuit fast path if critical phishing
-      if (simulatedResult.shortCircuit && simulatedResult.pathwayC.skipped) {
-        const tShort = window.setTimeout(async () => {
+      void (async () => {
+        try {
+          const result = await analyzePayloadWithApi(
+            payload,
+            nextSeq,
+            (updater) => setSseProgress(updater),
+          );
           clearSseTimers();
-          setSseProgress((prev) => ({
-            ...prev,
-            stage2: {
-              ...prev.stage2,
-              status: "done",
-              pathwayBDetail: "Terdeteksi domain phishing kritis!",
-            },
-            stage3: {
-              status: "skipped",
-              detail:
-                "Short-Circuit aktif: verifikasi web dilewati demi mencegah akses tautan berbahaya.",
-            },
-          }));
-          await saveHistoryItem(simulatedResult);
-          setHistoryItems((prev) => [simulatedResult, ...prev]);
-          setCurrentResult(simulatedResult);
+          await saveHistoryItem(result);
+          setHistoryItems((prev) => [result, ...prev]);
+          setCurrentResult(result);
           setPhase("result");
-        }, 1050);
-        sseTimersRef.current.push(tShort);
-        return;
-      }
-
-      // Stage 2 done -> Stage 3 running at 1450ms
-      const t2 = window.setTimeout(() => {
-        setSseProgress((prev) => ({
-          ...prev,
-          stage2: {
-            status: "done",
-            pathwayADetail: simulatedResult.pathwayA.badgeLabel,
-            pathwayBDetail: simulatedResult.pathwayB.badgeLabel,
-            pathwayCDetail: "3 klaim inti siap diuji.",
-          },
-          stage3: {
-            status: "running",
-            detail:
-              "Mengirim klaim inti ke SearXNG & mengadu kutipan berita dengan mDeBERTa NLI...",
-          },
-        }));
-      }, 1450);
-      sseTimersRef.current.push(t2);
-
-      // Complete at 2250ms
-      const t3 = window.setTimeout(async () => {
-        clearSseTimers();
-        await saveHistoryItem(simulatedResult);
-        setHistoryItems((prev) => [simulatedResult, ...prev]);
-        setCurrentResult(simulatedResult);
-        setPhase("result");
-      }, 2250);
-      sseTimersRef.current.push(t3);
+        } catch (err) {
+          clearSseTimers();
+          setPhase("error");
+          const message =
+            err instanceof Error ? err.message : "Gagal terhubung ke backend TAPIS.";
+          showToast(message, "error");
+        }
+      })();
     },
-    [clearSseTimers, historyItems.length, payload]
+    [clearSseTimers, historyItems.length, payload, showToast],
   );
 
   const handleInstallNative = async () => {
@@ -456,10 +400,10 @@ export default function App() {
           {shareSplash ? (
             <ShareTargetSplash preview={shareSplash} />
           ) : (
-            <AnimatePresence mode="wait">
+            <AnimatePresence>
               {activeTab === "analisis" && (
                 <div key="tab-analisis">
-                  <AnimatePresence mode="wait">
+                  <AnimatePresence>
                     {phase === "staging" && (
                       <InputStagingView
                         key="phase-staging"

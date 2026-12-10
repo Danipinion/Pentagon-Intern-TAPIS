@@ -1,9 +1,14 @@
 import type {
   AnalysisResult,
   MediaAttachment,
+  SseProgressState,
   StagingPayload,
+  VerdictCategory,
 } from "../types/tapis";
-import { SEED_HISTORY_RECORDS } from "../data/scenarios";
+
+const API_BASE_URL =
+  ((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_API_URL ?? "")
+    .replace(/\/+$/, "") || "/api/v1";
 
 const URL_REGEX = /https?:\/\/[^\s<>"')]+/i;
 
@@ -211,18 +216,60 @@ function shortPseudoHash(input: string): string {
   return `sha256:${hex.slice(0, 4)}...${hex.slice(4)}`;
 }
 
-export function buildSimulatedAnalysisResult(
+interface ApiAnalysisResponse {
+  request_id: string;
+  cached: boolean;
+  verdict: string;
+  verdict_category: string;
+  positive_score: number;
+  negative_score: number;
+  latency_sec: number;
+  content_hash: string;
+  short_circuit: boolean;
+  is_gray_zone: boolean;
+  pathways: {
+    pathway_a: {
+      badge_label: string;
+      detail: string;
+      summary_mini_label: string;
+      summary_mini_value: string;
+      skipped?: boolean;
+    };
+    pathway_b: {
+      badge_label: string;
+      detail: string;
+      summary_mini_label: string;
+      summary_mini_value: string;
+    };
+    pathway_c: {
+      badge_label: string;
+      detail?: string;
+      verbatim_quote: string;
+      sources: Array<{ domain: string; title: string; url: string }>;
+      summary_mini_label: string;
+      summary_mini_value: string;
+      skipped?: boolean;
+    };
+  };
+  claim_snippet?: string;
+  verified_fact_snippet?: string;
+  safe_action_hint?: string;
+  gray_zone_steps?: string[];
+}
+
+function normalizeVerdictCategory(cat: string): VerdictCategory {
+  if (cat === "valid" || cat === "hoaks" || cat === "ai" || cat === "phishing" || cat === "ambigu") {
+    return cat;
+  }
+  return "ambigu";
+}
+
+function mapApiResponseToAnalysisResult(
+  api: ApiAnalysisResponse,
   payload: StagingPayload,
   nextSeqNumber: number,
 ): AnalysisResult {
   const now = new Date();
-  const id = `tap-${Date.now()}`;
-  const code = `#TAP-${String(nextSeqNumber).padStart(3, "0")}`;
-  const textLower = payload.text.toLowerCase();
-  const urlLower = payload.url.toLowerCase();
-  const combined =
-    `${textLower} ${urlLower} ${payload.pdf?.name ?? ""} ${payload.image?.name ?? ""} ${payload.video?.name ?? ""}`.toLowerCase();
-
   const isSelectedText = Boolean(payload.text.trim() && payload.selected.text);
   const isSelectedUrl = Boolean(payload.url.trim() && payload.selected.url);
   const isSelectedPdf = Boolean(payload.pdf && payload.selected.pdf);
@@ -236,275 +283,29 @@ export function buildSimulatedAnalysisResult(
     (isSelectedImage && payload.image?.name) ||
     "Teks Pesan";
 
-  // Match known scenarios first for crisp parity with tapis_hifi.figcraft
-  if (
-    combined.includes("login-hadiah-bank.top") ||
-    combined.includes("rekening anda dibekukan") ||
-    (combined.includes("qr") && combined.includes("aktivasi"))
-  ) {
-    const base = SEED_HISTORY_RECORDS[4];
-    return {
-      ...base,
-      id,
-      code,
-      timestampLabel: formatWibNow(now),
-      createdAt: now.getTime(),
-      inputMeta: {
-        hasText: isSelectedText,
-        hasUrl: isSelectedUrl,
-        hasPdf: isSelectedPdf,
-        hasImage: isSelectedImage,
-        hasVideo: isSelectedVideo,
-        primaryMetaLabel: primaryMetaLabel || base.inputMeta.primaryMetaLabel,
-      },
-    };
-  }
-
-  if (
-    combined.includes("klaim-bansos-2026.xyz") ||
-    (combined.includes("2.500.000") && combined.includes("cair hari ini"))
-  ) {
-    const base = SEED_HISTORY_RECORDS[0];
-    return {
-      ...base,
-      id,
-      code,
-      timestampLabel: formatWibNow(now),
-      createdAt: now.getTime(),
-      inputMeta: {
-        hasText: isSelectedText,
-        hasUrl: isSelectedUrl,
-        hasPdf: isSelectedPdf,
-        hasImage: isSelectedImage,
-        hasVideo: isSelectedVideo,
-        primaryMetaLabel: primaryMetaLabel || base.inputMeta.primaryMetaLabel,
-      },
-    };
-  }
-
-  if (
-    combined.includes("klip_pidato_viral") ||
-    combined.includes("subsidi langsung")
-  ) {
-    const base = SEED_HISTORY_RECORDS[2];
-    return {
-      ...base,
-      id,
-      code,
-      timestampLabel: formatWibNow(now),
-      createdAt: now.getTime(),
-      inputMeta: {
-        hasText: isSelectedText,
-        hasUrl: isSelectedUrl,
-        hasPdf: isSelectedPdf,
-        hasImage: isSelectedImage,
-        hasVideo: isSelectedVideo,
-        primaryMetaLabel: primaryMetaLabel || base.inputMeta.primaryMetaLabel,
-      },
-    };
-  }
-
-  if (
-    combined.includes("antrean") ||
-    combined.includes("rekaman_antrean_loket")
-  ) {
-    const base = SEED_HISTORY_RECORDS[5];
-    return {
-      ...base,
-      id,
-      code,
-      timestampLabel: formatWibNow(now),
-      createdAt: now.getTime(),
-      inputMeta: {
-        hasText: isSelectedText,
-        hasUrl: isSelectedUrl,
-        hasPdf: isSelectedPdf,
-        hasImage: isSelectedImage,
-        hasVideo: isSelectedVideo,
-        primaryMetaLabel: primaryMetaLabel || base.inputMeta.primaryMetaLabel,
-      },
-    };
-  }
-
-  if (
-    combined.includes("kemdikbud.go.id") ||
-    combined.includes("kip kuliah") ||
-    urlLower.includes(".go.id")
-  ) {
-    const base = SEED_HISTORY_RECORDS[3];
-    const domain = extractDomain(payload.url) || "portal.go.id";
-    return {
-      ...base,
-      id,
-      code,
-      title:
-        payload.text.trim().slice(0, 68) || `Verifikasi Tautan Resmi ${domain}`,
-      timestampLabel: formatWibNow(now),
-      createdAt: now.getTime(),
-      claimSnippet:
-        payload.text.trim().slice(0, 110) ||
-        `Tautan ke ${domain} terverifikasi.`,
-      verifiedFactSnippet: `Konten selaras dengan kanal resmi ${domain} dan tidak menunjukkan manipulasi phishing maupun AI.`,
-      inputMeta: {
-        hasText: isSelectedText,
-        hasUrl: isSelectedUrl,
-        hasPdf: isSelectedPdf,
-        hasImage: isSelectedImage,
-        hasVideo: isSelectedVideo,
-        primaryMetaLabel: primaryMetaLabel || domain,
-      },
-    };
-  }
-
-  // Dynamic fallback simulation for any arbitrary user input
-  const hasUrgencySignals =
-    /cair|hadiah|gratis|kuota habis|segera|otp|pin|blokir|transfer|menang|daftar cepat/i.test(
-      combined,
-    );
-  const hasSuspiciousDomain =
-    isSelectedUrl && /\.(xyz|top|buzz|click|site|online|vip)/i.test(urlLower);
-
-  const snippet =
-    payload.text.trim().slice(0, 72) ||
-    payload.url.trim() ||
-    payload.pdf?.name ||
-    payload.image?.name ||
-    payload.video?.name ||
-    "Payload Uji Lokal";
-
-  if (hasSuspiciousDomain || (hasUrgencySignals && isSelectedUrl)) {
-    return {
-      id,
-      code,
-      title: snippet,
-      verdict: "phishing",
-      verdictPillLabel: "PHISHING & DISINFORMASI TERDETEKSI",
-      summaryCardVerdictLabel: "PHISHING & HOAKS (86%)",
-      validPercent: 14,
-      riskPercent: 86,
-      latencySec: 0.45,
-      sha256Short: shortPseudoHash(snippet),
-      timestampLabel: formatWibNow(now),
-      createdAt: now.getTime(),
-      shortCircuit: true,
-      isGrayZone: false,
-      scenarioTag: "Simulasi Lokal",
-      inputMeta: {
-        hasText: isSelectedText,
-        hasUrl: isSelectedUrl,
-        hasPdf: isSelectedPdf,
-        hasImage: isSelectedImage,
-        hasVideo: isSelectedVideo,
-        primaryMetaLabel,
-      },
-      pathwayA: {
-        badgeLabel: "Dilewati (Short-Circuit)",
-        detail:
-          "Analisis sintetik dilewati karena tautan berisiko tinggi memicu penghentian cepat Jalur B.",
-        summaryMiniLabel: "Sintetik AI",
-        summaryMiniValue: "Dilewati",
-        skipped: true,
-      },
-      pathwayB: {
-        badgeLabel: "Bahaya Kritis (92%)",
-        detail: `Terdeteksi domain berisiko (${primaryMetaLabel}) disertai pola urgensi social engineering.`,
-        summaryMiniLabel: "Phishing",
-        summaryMiniValue: "Kritis (92%)",
-      },
-      pathwayC: {
-        badgeLabel: "Dilewati (Short-Circuit < 0.5s)",
-        detail:
-          "Scraping web dilewati agar tautan mencurigakan tidak diakses lebih lanjut.",
-        verbatimQuote:
-          '"Tindakan aman: Hindari membuka tautan tidak dikenal dan jangan masukkan data pribadi maupun OTP."',
-        sources: [],
-        summaryMiniLabel: "Uji Fakta",
-        summaryMiniValue: "Short-Circuit",
-        skipped: true,
-      },
-      claimSnippet: snippet,
-      verifiedFactSnippet:
-        "Simulasi lokal mendeteksi indikator phishing dan kalimat urgensi pada payload Anda.",
-      safeActionHint:
-        "Tindakan Aman: Jangan klik tautan, jangan unduh APK, dan jangan pernah membagikan kode OTP.",
-    };
-  }
-
-  if (hasUrgencySignals) {
-    return {
-      id,
-      code,
-      title: snippet,
-      verdict: "hoaks",
-      verdictPillLabel: "INDIKASI HOAKS TERDETEKSI",
-      summaryCardVerdictLabel: "INDIKASI HOAKS (76%)",
-      validPercent: 24,
-      riskPercent: 76,
-      latencySec: 2.2,
-      sha256Short: shortPseudoHash(snippet),
-      timestampLabel: formatWibNow(now),
-      createdAt: now.getTime(),
-      shortCircuit: false,
-      isGrayZone: false,
-      scenarioTag: "Simulasi Lokal",
-      inputMeta: {
-        hasText: isSelectedText,
-        hasUrl: isSelectedUrl,
-        hasPdf: isSelectedPdf,
-        hasImage: isSelectedImage,
-        hasVideo: isSelectedVideo,
-        primaryMetaLabel,
-      },
-      pathwayA: {
-        badgeLabel: "Indikasi AI: 42% (Sedang)",
-        detail:
-          "Analisis lokal memeriksa pola kalimat dan metadata media lampiran tanpa jejak C2PA.",
-        summaryMiniLabel: "Sintetik AI",
-        summaryMiniValue: "42% Sedang",
-      },
-      pathwayB: {
-        badgeLabel: "Waspada (68%)",
-        detail:
-          "Ditemukan pola kalimat desakan atau klaim hadiah yang umum muncul pada pesan berantai hoaks.",
-        summaryMiniLabel: "Phishing",
-        summaryMiniValue: "Waspada (68%)",
-      },
-      pathwayC: {
-        badgeLabel: "Perlu Konfirmasi Resmi (Simulasi)",
-        verbatimQuote:
-          '"Mode simulasi lokal: Sambungkan backend FastAPI + SearXNG untuk mencocokkan klaim ini dengan artikel berita verbatim."',
-        sources: [
-          {
-            domain: "turnbackhoax.id",
-            title: "Basis Data Cek Fakta Masyarakat (MAFINDO)",
-            url: "https://turnbackhoax.id",
-          },
-        ],
-        summaryMiniLabel: "Uji Fakta",
-        summaryMiniValue: "Terindikasi",
-      },
-      claimSnippet: snippet,
-      verifiedFactSnippet:
-        "Pola pesan menyerupai hoaks berantai; verifikasi lanjutan diperlukan melalui backend SearXNG.",
-    };
-  }
+  const verdict = normalizeVerdictCategory(api.verdict_category);
+  const titleSource =
+    (isSelectedText && payload.text.trim()) ||
+    api.claim_snippet ||
+    primaryMetaLabel;
+  const title =
+    titleSource.length > 72 ? `${titleSource.slice(0, 69)}...` : titleSource;
 
   return {
-    id,
-    code,
-    title: snippet,
-    verdict: "valid",
-    verdictPillLabel: "INDIKASI AMAN",
-    summaryCardVerdictLabel: "KONTEN AMAN (88%)",
-    validPercent: 88,
-    riskPercent: 12,
-    latencySec: 1.7,
-    sha256Short: shortPseudoHash(snippet),
+    id: api.request_id || `tap-${Date.now()}`,
+    code: `#TAP-${String(nextSeqNumber).padStart(3, "0")}`,
+    title,
+    verdict,
+    verdictPillLabel: api.verdict || "Perlu Verifikasi Lanjut",
+    summaryCardVerdictLabel: (api.verdict || "PERLU VERIFIKASI").toUpperCase(),
+    validPercent: Math.round(api.positive_score ?? 50),
+    riskPercent: Math.round(api.negative_score ?? 50),
+    latencySec: Number((api.latency_sec ?? 0).toFixed(2)),
+    sha256Short: api.content_hash || shortPseudoHash(titleSource),
     timestampLabel: formatWibNow(now),
     createdAt: now.getTime(),
-    shortCircuit: false,
-    isGrayZone: false,
-    scenarioTag: "Simulasi Lokal",
+    shortCircuit: Boolean(api.short_circuit),
+    isGrayZone: Boolean(api.is_gray_zone),
     inputMeta: {
       hasText: isSelectedText,
       hasUrl: isSelectedUrl,
@@ -514,37 +315,148 @@ export function buildSimulatedAnalysisResult(
       primaryMetaLabel,
     },
     pathwayA: {
-      badgeLabel: "Indikasi AI: 12% (Rendah)",
-      detail:
-        "Tidak ditemukan pola manipulatif menonjol pada pemeriksaan struktur input lokal.",
-      summaryMiniLabel: "Sintetik AI",
-      summaryMiniValue: "12% Rendah",
+      badgeLabel: api.pathways?.pathway_a?.badge_label ?? "Indikasi AI",
+      detail: api.pathways?.pathway_a?.detail ?? "",
+      summaryMiniLabel: api.pathways?.pathway_a?.summary_mini_label ?? "Sintetik AI",
+      summaryMiniValue: api.pathways?.pathway_a?.summary_mini_value ?? "-",
+      skipped: api.pathways?.pathway_a?.skipped,
     },
     pathwayB: {
-      badgeLabel: "Aman (5%)",
-      detail:
-        "Tidak ada domain berisiko tinggi atau kalimat manipulasi urgensi.",
-      summaryMiniLabel: "Phishing",
-      summaryMiniValue: "Aman (5%)",
+      badgeLabel: api.pathways?.pathway_b?.badge_label ?? "Phishing",
+      detail: api.pathways?.pathway_b?.detail ?? "",
+      summaryMiniLabel: api.pathways?.pathway_b?.summary_mini_label ?? "Phishing",
+      summaryMiniValue: api.pathways?.pathway_b?.summary_mini_value ?? "-",
     },
     pathwayC: {
-      badgeLabel: "Mode Simulasi Lokal",
-      verbatimQuote:
-        '"Mode simulasi lokal aktif (belum terhubung ke backend FastAPI + SearXNG). Hasil ini berdasarkan inspeksi input sisi klien."',
-      sources: [
-        {
-          domain: "kominfo.go.id",
-          title: "Portal Informasi & Literasi Digital Resmi",
-          url: "https://www.kominfo.go.id",
-        },
-      ],
-      summaryMiniLabel: "Uji Fakta",
-      summaryMiniValue: "Simulasi Aman",
+      badgeLabel: api.pathways?.pathway_c?.badge_label ?? "Uji Fakta",
+      detail: api.pathways?.pathway_c?.detail,
+      verbatimQuote: api.pathways?.pathway_c?.verbatim_quote ?? "",
+      sources: api.pathways?.pathway_c?.sources ?? [],
+      summaryMiniLabel: api.pathways?.pathway_c?.summary_mini_label ?? "Uji Fakta",
+      summaryMiniValue: api.pathways?.pathway_c?.summary_mini_value ?? "-",
+      skipped: api.pathways?.pathway_c?.skipped,
     },
-    claimSnippet: snippet,
+    claimSnippet: api.claim_snippet || titleSource.slice(0, 140),
     verifiedFactSnippet:
-      "Tidak ditemukan indikator phishing atau hoaks pada inspeksi simulasi lokal.",
+      api.verified_fact_snippet ||
+      api.pathways?.pathway_c?.detail ||
+      "Pemeriksaan selesai.",
+    safeActionHint: api.safe_action_hint,
+    grayZoneSteps: api.gray_zone_steps,
   };
+}
+
+export async function analyzePayloadWithApi(
+  payload: StagingPayload,
+  nextSeqNumber: number,
+  onProgress: (updater: (prev: SseProgressState) => SseProgressState) => void,
+  signal?: AbortSignal,
+): Promise<AnalysisResult> {
+  const formData = new FormData();
+  if (payload.text.trim() && payload.selected.text) {
+    formData.append("text", payload.text.trim());
+  }
+  if (payload.url.trim() && payload.selected.url) {
+    formData.append("urls", payload.url.trim());
+  }
+  if (payload.pdf?.file && payload.selected.pdf) {
+    formData.append("pdf", payload.pdf.file, payload.pdf.name);
+  }
+  if (payload.image?.file && payload.selected.image) {
+    formData.append("image", payload.image.file, payload.image.name);
+  }
+  if (payload.video?.file && payload.selected.video) {
+    formData.append("video", payload.video.file, payload.video.name);
+  }
+
+  const response = await fetch(`${API_BASE_URL}/analyze/stream`, {
+    method: "POST",
+    body: formData,
+    signal,
+  });
+
+  if (!response.ok || !response.body) {
+    const errText = await response.text().catch(() => "");
+    throw new Error(errText || `HTTP ${response.status} dari backend TAPIS`);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let finalApiResult: ApiAnalysisResponse | null = null;
+
+  const handleEvent = (eventName: string, rawData: string) => {
+    let parsed: { stage?: string; message?: string; data?: ApiAnalysisResponse } = {};
+    try {
+      parsed = JSON.parse(rawData);
+    } catch {
+      return;
+    }
+    const stage = parsed.stage || eventName;
+    const msg = parsed.message || "";
+
+    if (stage === "error") {
+      throw new Error(msg || "Terjadi kesalahan pada AI Engine.");
+    }
+
+    if ((stage === "complete" || stage === "result") && parsed.data) {
+      finalApiResult = parsed.data;
+      return;
+    }
+
+    if (stage === "ingestion" || stage === "stage1") {
+      onProgress((prev) => ({
+        ...prev,
+        stage1: { status: "running", detail: msg || prev.stage1.detail },
+      }));
+    } else if (stage === "detection" || stage === "stage2") {
+      onProgress((prev) => ({
+        ...prev,
+        stage1: { ...prev.stage1, status: "done" },
+        stage2: {
+          status: "running",
+          pathwayADetail: msg || prev.stage2.pathwayADetail,
+          pathwayBDetail: msg || prev.stage2.pathwayBDetail,
+          pathwayCDetail: prev.stage2.pathwayCDetail,
+        },
+      }));
+    } else if (stage === "factcheck" || stage === "stage3") {
+      onProgress((prev) => ({
+        ...prev,
+        stage1: { ...prev.stage1, status: "done" },
+        stage2: { ...prev.stage2, status: "done" },
+        stage3: { status: "running", detail: msg || prev.stage3.detail },
+      }));
+    }
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const chunks = buffer.split("\n\n");
+    buffer = chunks.pop() ?? "";
+    for (const chunk of chunks) {
+      let eventName = "message";
+      const dataLines: string[] = [];
+      for (const line of chunk.split("\n")) {
+        if (line.startsWith("event:")) {
+          eventName = line.slice(6).trim();
+        } else if (line.startsWith("data:")) {
+          dataLines.push(line.slice(5).trim());
+        }
+      }
+      if (dataLines.length > 0) {
+        handleEvent(eventName, dataLines.join("\n"));
+      }
+    }
+  }
+
+  if (!finalApiResult) {
+    throw new Error("Stream selesai tanpa mengembalikan hasil analisis.");
+  }
+
+  return mapApiResponseToAnalysisResult(finalApiResult, payload, nextSeqNumber);
 }
 
 function extractDomain(rawUrl: string): string {

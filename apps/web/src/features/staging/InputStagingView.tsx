@@ -269,7 +269,7 @@ export function InputStagingView({
   };
 
   return (
-    <AnimatePresence mode="wait">
+    <AnimatePresence>
       {!showForm ? (
         <motion.div
           key="hero-stage"
@@ -416,7 +416,7 @@ export function InputStagingView({
                       : "border-[#717784] bg-[#F7F8FA] hover:border-[#D91E24] hover:bg-[#FEF2F2]/40"
                   }`}
                 >
-                  <AnimatePresence mode="wait">
+                  <AnimatePresence>
                     {uploadProgress ? (
                       <motion.div
                         key="upload-progress"
@@ -697,7 +697,7 @@ export function InputStagingView({
               </button>
             </div>
 
-            <AnimatePresence mode="wait">
+            <AnimatePresence>
               {activeSlots === 0 ? (
                 <motion.div
                   key="empty-slots-visual"
