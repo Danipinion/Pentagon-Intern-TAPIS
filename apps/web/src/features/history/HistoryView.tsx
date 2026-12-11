@@ -117,7 +117,7 @@ export function HistoryView({
         );
         if (res === "fallback-download") {
           onNotify(
-            "Web Share file tidak didukung di browser ini; PNG kartu telah diunduh.",
+            "Fitur Bagikan langsung tidak didukung di browser ini; PNG kartu telah diunduh.",
             "info"
           );
         }
@@ -132,8 +132,8 @@ export function HistoryView({
   if (loading) {
     return (
       <div className="mx-auto max-w-[1120px] rounded-2xl border border-[#E2E6ED] bg-[#FFFFFF] p-8 text-center">
-        <p className="text-sm font-medium text-[#525866]">
-          Memuat riwayat lokal dari IndexedDB...
+        <p className="text-base font-medium text-[#525866]">
+          Memuat riwayat dari memori perangkat Anda...
         </p>
       </div>
     );
@@ -146,26 +146,30 @@ export function HistoryView({
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -8 }}
-        className="flex min-h-[60dvh] items-center justify-center px-2"
+        className="flex min-h-[65dvh] items-center justify-center px-4"
       >
-        <section className="w-full max-w-[560px] rounded-2xl border border-[#E2E6ED] bg-[#FFFFFF] p-8 text-center">
-          <div className="mx-auto flex h-[120px] w-[120px] items-center justify-center rounded-2xl border border-[#E2E6ED] bg-[#F7F8FA]">
+        <section className="w-full max-w-[520px] py-10 text-center">
+          <motion.div
+            animate={{ y: [0, -6, 0] }}
+            transition={{ duration: 3.2, repeat: Infinity, ease: "easeInOut" }}
+            className="mx-auto flex h-[112px] w-[112px] items-center justify-center"
+          >
             <EmptyHistoryDocSvg />
-          </div>
+          </motion.div>
 
-          <h1 className="mt-6 font-display text-2xl font-bold text-[#0F1115]">
+          <h1 className="mt-6 font-display text-3xl font-bold text-[#0F1115]">
             Belum Ada Riwayat Tapisan
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-[#525866]">
-            Semua hasil analisis Anda tersimpan aman 100% di browser perangkat
+          <p className="mt-2.5 text-base leading-relaxed text-[#525866]">
+            Semua hasil analisis Anda tersimpan aman 100% di memori perangkat
             ini.
           </p>
 
-          <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
+          <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <button
               type="button"
               onClick={onStartFirstAnalysis}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#D91E24] px-6 text-sm font-semibold text-[#FFFFFF] hover:bg-[#B5171C]"
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-md bg-[#D91E24] px-6 text-base font-bold text-[#FFFFFF] transition-colors hover:bg-[#B5171C]"
             >
               <ScanSearch size={18} aria-hidden="true" />
               <span>Mulai Analisis Pertama</span>

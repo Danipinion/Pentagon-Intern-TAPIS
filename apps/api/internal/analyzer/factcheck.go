@@ -25,6 +25,7 @@ var (
 	blockedDomains = []string{
 		"facebook.com", "instagram.com", "tiktok.com", "x.com", "twitter.com",
 		"youtube.com", "pinterest.com", "linkedin.com", "duckduckgo.com", "bing.com",
+		"support.apple.com", "support.google.com", "support.microsoft.com", "support.mozilla.org",
 	}
 
 	stopwords = map[string]bool{
@@ -40,7 +41,10 @@ var (
 		"agustus": true, "september": true, "oktober": true, "november": true, "desember": true,
 		"online": true, "cara": true, "info": true, "berita": true, "nomor": true, "pengambilan": true, "segera": true, "hubungi": true,
 		"breaking": true, "news": true, "pengumuman": true, "dinonaktifkan": true, "diblokir": true, "layanan": true, "perbankan": true,
-		"mendaftar": true, "tidak": true, "jam": true,
+		"mendaftar": true, "daftar": true, "cepat": true, "klik": true, "tautan": true, "link": true,
+		"sebelum": true, "kuota": true, "habis": true, "berikut": true, "https": true, "http": true,
+		"www": true, "xyz": true, "com": true, "pindai": true, "lampiran": true,
+		"buka": true, "perhatian": true, "sementara": true, "ulang": true, "tidak": true, "jam": true,
 	}
 
 	feeClaimRegex     = regexp.MustCompile(`(?i)\b(biaya|tarif|bayar|membayar|dikenakan|administrasi|rp)\b`)
@@ -78,7 +82,8 @@ type rssFeed struct {
 }
 
 func extractCoreKeywords(claim string) []string {
-	clean := nonWordCleanRe.ReplaceAllString(normalizeOCRText(claim), " ")
+	noURLs := embeddedURLRe.ReplaceAllString(claim, " ")
+	clean := nonWordCleanRe.ReplaceAllString(normalizeOCRText(noURLs), " ")
 	tokens := strings.Fields(clean)
 	var acronyms, proper, other []string
 
@@ -301,7 +306,10 @@ func VerifyClaimsOnline(
 				}
 				if nliResults, err := ml.ScoreNLI(pairs); err == nil {
 					for rIdx, res := range nliResults {
-						if res.Stance == "Neutral" || res.Score <= topScore {
+						if res.Stance == "Neutral" || res.Score < 0.65 || res.Score <= topScore {
+							continue
+						}
+						if isBoilerplateSentence(sentences[rIdx]) {
 							continue
 						}
 						if res.Stance == "Entailment" && isFeeClaim && !feeClaimRegex.MatchString(sentences[rIdx]) {
@@ -823,6 +831,25 @@ func extractHost(raw string) string {
 		return ""
 	}
 	return strings.TrimPrefix(strings.ToLower(parsed.Hostname()), "www.")
+}
+
+func isBoilerplateSentence(s string) bool {
+	low := strings.ToLower(strings.TrimSpace(s))
+	prefixes := []string{
+		"ketuk tombol",
+		"pastikan semua data",
+		"daftar akun",
+		"klik di sini",
+		"baca juga",
+		"simak juga",
+		"subscribe",
+	}
+	for _, p := range prefixes {
+		if strings.HasPrefix(low, p) {
+			return true
+		}
+	}
+	return false
 }
 
 func isBlockedDomain(domain string) bool {

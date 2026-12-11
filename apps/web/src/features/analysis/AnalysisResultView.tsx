@@ -111,7 +111,7 @@ export function AnalysisResultView({
       );
       if (mode === "fallback-download") {
         onNotify(
-          "Web Share file tidak didukung di browser ini; PNG kartu telah diunduh.",
+          "Fitur Bagikan langsung tidak didukung di browser ini; PNG kartu telah diunduh.",
           "info",
         );
       }
@@ -255,6 +255,8 @@ export function AnalysisResultView({
       transition={{ duration: 0.25 }}
       className="mx-auto max-w-[1120px] space-y-5"
     >
+      <QuickActionHeader label="Hasil Analisis" onResetToInput={onResetToInput} />
+
       {/* Mobile Segmented Tab Switcher */}
       <div
         role="tablist"

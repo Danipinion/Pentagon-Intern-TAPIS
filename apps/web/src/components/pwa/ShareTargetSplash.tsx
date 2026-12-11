@@ -1,66 +1,82 @@
 import { motion } from "framer-motion";
-import { Loader2 } from "lucide-react";
-import type { ShareTargetPreview } from "../../types/tapis";
 import { TapisLogo } from "../icons/TapisMarks";
 
 interface ShareTargetSplashProps {
-  preview: ShareTargetPreview;
+  textCount: number;
+  urlCount: number;
+  imageCount: number;
+  pdfCount: number;
+  videoCount: number;
 }
 
-export function ShareTargetSplash({ preview }: ShareTargetSplashProps) {
-  const badges: string[] = [];
-  if (preview.textCount > 0) badges.push(`Teks (${preview.textCount})`);
-  if (preview.urlCount > 0) badges.push(`URL (${preview.urlCount})`);
-  if (preview.imageCount > 0) badges.push(`Gambar (${preview.imageCount})`);
-  if (preview.pdfCount > 0) badges.push(`PDF (${preview.pdfCount})`);
-  if (preview.videoCount > 0) badges.push(`Video (${preview.videoCount})`);
+export function ShareTargetSplash({
+  textCount,
+  urlCount,
+  imageCount,
+  pdfCount,
+  videoCount,
+}: ShareTargetSplashProps) {
+  const items = [
+    textCount > 0 && `Teks (${textCount})`,
+    urlCount > 0 && `Tautan (${urlCount})`,
+    imageCount > 0 && `Gambar (${imageCount})`,
+    pdfCount > 0 && `PDF (${pdfCount})`,
+    videoCount > 0 && `Video (${videoCount})`,
+  ].filter(Boolean) as string[];
 
   return (
-    <div className="flex min-h-[calc(100dvh-8rem)] items-center justify-center px-4 py-12">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.96, y: 12 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.98 }}
-        transition={{ duration: 0.25 }}
-        className="w-full max-w-[440px] rounded-2xl border border-[#E2E6ED] bg-[#FFFFFF] p-8 text-center"
-      >
-        <div className="inline-flex items-center justify-center gap-2.5">
-          <TapisLogo variant="red" size={28} />
-          <span className="font-display text-2xl font-extrabold tracking-tight text-[#0F1115]">
-            TAPIS
-          </span>
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#FFFFFF]/95 px-6 backdrop-blur-xs"
+      role="status"
+      aria-live="polite"
+    >
+      <div className="w-full max-w-md space-y-6 text-center">
+        <motion.div
+          animate={{ y: [0, -6, 0] }}
+          transition={{ duration: 1.4, repeat: Infinity, ease: "easeInOut" }}
+          className="mx-auto inline-flex h-16 w-16 items-center justify-center rounded-lg border border-[#E2E6ED] bg-[#F7F8FA]"
+        >
+          <TapisLogo variant="red" size={32} />
+        </motion.div>
+
+        <div className="space-y-2">
+          <h2 className="font-display text-2xl font-bold text-[#0F1115] sm:text-3xl">
+            Menerima kiriman Anda...
+          </h2>
+          <p className="text-base text-[#525866]">
+            Sebentar ya, semua bahan sedang disiapkan untuk dicek.
+          </p>
         </div>
 
-        <div className="mt-6 flex justify-center">
-          <Loader2
-            size={28}
-            aria-hidden="true"
-            className="animate-spin text-[#D91E24]"
+        {/* Smooth progress bar */}
+        <div className="mx-auto h-1.5 w-48 overflow-hidden rounded-sm bg-[#F1F3F6]">
+          <motion.div
+            initial={{ x: "-100%" }}
+            animate={{ x: "100%" }}
+            transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }}
+            className="h-full w-1/2 rounded-sm bg-[#D91E24]"
           />
         </div>
 
-        <h1 className="mt-4 font-display text-xl font-bold text-[#0F1115]">
-          Menerima payload dari Share OS...
-        </h1>
-        <p className="mt-1.5 font-mono text-xs font-medium text-[#525866]">
-          Service Worker · POST multipart/form-data · ~0.3s
-        </p>
-
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-2 rounded-xl border border-[#E2E6ED] bg-[#F7F8FA] p-3">
-          {badges.map((badge) => (
-            <span
-              key={badge}
-              className="rounded-lg border border-[#E2E6ED] bg-[#FFFFFF] px-3 py-1 text-xs font-semibold text-[#0F1115]"
-            >
-              {badge}
-            </span>
-          ))}
-        </div>
-
-        <p className="mt-5 text-[13px] font-semibold text-[#D91E24]">
-          Menuju Staging Area 01A...
-        </p>
-      </motion.div>
-    </div>
+        {items.length > 0 && (
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            {items.map((label, idx) => (
+              <motion.span
+                key={label}
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.2, delay: idx * 0.05 }}
+                className="rounded-md border border-[#E2E6ED] bg-[#F7F8FA] px-3 py-1 text-sm font-semibold text-[#0F1115]"
+              >
+                {label}
+              </motion.span>
+            ))}
+          </div>
+        )}
+      </div>
+    </motion.div>
   );
 }

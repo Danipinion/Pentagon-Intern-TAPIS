@@ -55,7 +55,7 @@ func FuseVerdict(
 
 	var verdict, verdictCategory, headline string
 	if phishingProb >= 0.65 {
-		verdict = "Serangan Phishing / Social Engineering"
+		verdict = "Penipuan / Tautan Berbahaya"
 		verdictCategory = "phishing"
 		headline = "Waspada tautan berbahaya atau pola rekayasa sosial"
 	} else if factStatus == "Contradicted" && aiProb >= 0.60 {
@@ -71,7 +71,7 @@ func FuseVerdict(
 		verdictCategory = "valid"
 		headline = "Informasi selaras dengan laporan sumber terpercaya"
 	} else {
-		verdict = "Perlu Verifikasi Lanjut"
+		verdict = "Perlu Dicek Lagi"
 		verdictCategory = "ambigu"
 		headline = "Belum cukup bukti kuat, periksa kembali sumber asli"
 	}
@@ -86,21 +86,21 @@ func FuseVerdict(
 		pathwayA = models.PathwayDetail{
 			BadgeLabel:       fmt.Sprintf("Indikasi AI: %d%% (Tinggi)", aiPct),
 			Detail:           "Pola struktur kalimat atau distribusi piksel menunjukkan kemiripan kuat dengan konten sintetik AI.",
-			SummaryMiniLabel: "Sintetik AI",
+			SummaryMiniLabel: "Buatan AI",
 			SummaryMiniValue: fmt.Sprintf("%d%% Tinggi", aiPct),
 		}
 	} else if aiPct >= 35 {
 		pathwayA = models.PathwayDetail{
 			BadgeLabel:       fmt.Sprintf("Indikasi AI: %d%% (Sedang)", aiPct),
 			Detail:           "Ditemukan beberapa pola keseragaman sintetik ringan; periksa keaslian sumber media.",
-			SummaryMiniLabel: "Sintetik AI",
+			SummaryMiniLabel: "Buatan AI",
 			SummaryMiniValue: fmt.Sprintf("%d%% Sedang", aiPct),
 		}
 	} else {
 		pathwayA = models.PathwayDetail{
 			BadgeLabel:       fmt.Sprintf("Indikasi AI: %d%% (Alami)", aiPct),
 			Detail:           "Tidak ditemukan artefak menonjol dari generasi teks maupun gambar sintetik AI.",
-			SummaryMiniLabel: "Sintetik AI",
+			SummaryMiniLabel: "Buatan AI",
 			SummaryMiniValue: fmt.Sprintf("%d%% Alami", aiPct),
 		}
 	}

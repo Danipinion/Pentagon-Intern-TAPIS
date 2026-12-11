@@ -81,10 +81,10 @@ export function LiveProgressView({
 
   const stepLabel =
     activeStep === 1
-      ? "Langkah 1 dari 3 · Mengekstrak teks, tautan & metadata forensik..."
+      ? "Langkah 1 dari 3 · Membaca isi pesan, tautan, & dokumen..."
       : activeStep === 2
-        ? "Langkah 2 dari 3 · Menjalankan deteksi AI sintetis, phishing & klaim..."
-        : "Langkah 3 dari 3 · Memverifikasi fakta web & uji bukti NLI...";
+        ? "Langkah 2 dari 3 · Mengecek tanda penipuan & keaslian gambar..."
+        : "Langkah 3 dari 3 · Mencocokkan klaim dengan berita tepercaya...";
 
   return (
     <motion.div
@@ -161,8 +161,8 @@ export function LiveProgressView({
         </AnimatePresence>
 
         <p className="font-mono text-xs text-[#525866]">
-          {progress.elapsedSec.toFixed(1)} dtk · {progress.selectedCount} payload
-          diproses
+          {progress.elapsedSec.toFixed(1)} dtk · {progress.selectedCount} bahan
+          diperiksa
         </p>
       </div>
 

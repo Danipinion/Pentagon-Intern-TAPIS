@@ -38,7 +38,7 @@ def _extract_ai_score(logits: np.ndarray) -> float:
         normed = token_vecs / norms
         adj_sim = np.sum(normed[:-1] * normed[1:], axis=-1)
         uniformity = float(np.mean(adj_sim))
-        return float(np.clip((uniformity - 0.35) * 1.5, 0.05, 0.95))
+        return float(np.clip((uniformity - 0.88) * 3.5, 0.05, 0.95))
 
     flat = logits.reshape(-1)
     if flat.size >= 2:

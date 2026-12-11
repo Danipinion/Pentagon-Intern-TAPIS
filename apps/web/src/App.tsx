@@ -56,6 +56,7 @@ const EMPTY_PAYLOAD: StagingPayload = {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>("analisis");
+  const [skipHero, setSkipHero] = useState(false);
   const [phase, setPhase] = useState<AnalysisPhase>("staging");
   const [payload, setPayload] = useState<StagingPayload>(
     EMPTY_PAYLOAD
@@ -280,7 +281,7 @@ export default function App() {
       setShareSplash(null);
       setPhase("staging");
       showToast(
-        "Payload Share OS diterima oleh Service Worker ke Staging Area.",
+        "Kiriman dari menu Bagikan berhasil diterima.",
         "success"
       );
     }, 950);
@@ -398,7 +399,7 @@ export default function App() {
 
         <main className="px-4 pt-6 pb-28 sm:px-6 md:pt-8 md:pb-14">
           {shareSplash ? (
-            <ShareTargetSplash preview={shareSplash} />
+            <ShareTargetSplash {...shareSplash} />
           ) : (
             <AnimatePresence>
               {activeTab === "analisis" && (
@@ -412,6 +413,7 @@ export default function App() {
                         onReset={() => setPayload(EMPTY_PAYLOAD)}
                         onStartAnalysis={startAnalysis}
                         onSimulateShareTarget={triggerSimulatedShareTarget}
+                        initialShowForm={skipHero}
                       />
                     )}
 
@@ -438,6 +440,7 @@ export default function App() {
                         result={currentResult}
                         clipboardAutoCopied={false}
                         onResetToInput={() => {
+                          setSkipHero(true);
                           setPayload(EMPTY_PAYLOAD);
                           setCurrentResult(null);
                           setPhase("staging");
@@ -471,7 +474,13 @@ export default function App() {
               {activeTab === "tentang" && (
                 <AboutView
                   key="tab-tentang"
-                  onInstallClick={() => setInstallModalOpen(true)}
+                  onInstallClick={() => {
+                    if (installPromptEvent) {
+                      void handleInstallNative();
+                    } else {
+                      setInstallModalOpen(true);
+                    }
+                  }}
                   onSimulateShareTarget={triggerSimulatedShareTarget}
                 />
               )}

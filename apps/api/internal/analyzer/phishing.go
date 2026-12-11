@@ -11,14 +11,16 @@ import (
 var (
 	urlRegex = regexp.MustCompile(`(?i)https?://[^\s<>"')]+`)
 
-	urgencyRegex = regexp.MustCompile(`(?i)(segera|blokir|hadiah|memenangkan|pemenang|transfer|otp|pin|verifikasi akun|saldo|undian|klaim sekarang|darurat|batas waktu|24 jam|klik link|tautan berikut|apk|hubungi nomor|biaya admin|kode pemenang)`)
+	urgencyRegex = regexp.MustCompile(`(?i)(segera|blokir|dibekukan|beku|hadiah|memenangkan|pemenang|transfer|otp|pin|verifikasi akun|aktivasi ulang|aktivasi|saldo|undian|klaim sekarang|cair hari ini|kuota habis|darurat|batas waktu|24 jam|klik link|tautan berikut|apk|hubungi nomor|biaya admin|kode pemenang|pindai qr|scan qr)`)
 
-	prizeLureRegex   = regexp.MustCompile(`(?i)(memenangkan hadiah|pemenang undian|hadiah uang tunai|hadiah sebesar|dana tunai|bantuan dana tunai|cek tunai|rekening diblokir|akun diblokir)`)
-	contactLureRegex = regexp.MustCompile(`(?i)(hubungi nomor|hubungi wa|whatsapp|no\.?\s*telp|kode unik|kode pin|biaya administrasi|transfer ke|klik tautan|klik link)`)
+	prizeLureRegex   = regexp.MustCompile(`(?i)(memenangkan hadiah|pemenang undian|hadiah uang tunai|hadiah sebesar|dana tunai|bantuan dana tunai|cek tunai|rekening diblokir|rekening anda dibekukan|rekening dibekukan|akun diblokir|akun dibekukan)`)
+	contactLureRegex = regexp.MustCompile(`(?i)(hubungi nomor|hubungi wa|whatsapp|no\.?\s*telp|kode unik|kode pin|biaya administrasi|transfer ke|klik tautan|klik link|pindai qr|scan qr|aktivasi ulang|daftar cepat)`)
 
 	suspiciousTLDs = []string{
-		".xyz", ".top", ".buzz", ".click", ".loan", ".tk", ".ml", ".ga", ".cf", ".gq", ".icu", ".vip",
+		".xyz", ".top", ".buzz", ".click", ".loan", ".tk", ".ml", ".ga", ".cf", ".gq", ".icu", ".vip", ".club", ".online", ".site", ".pw", ".example",
 	}
+
+	suspiciousDomainTokens = regexp.MustCompile(`(?i)(login|klaim|bansos|bank|hadiah|dana|promo|verifikasi|undian|rekening|aktivasi|kuota)`)
 
 	urlShorteners = map[string]bool{
 		"bit.ly":      true,
@@ -78,6 +80,10 @@ func ScoreURLsRisk(urls []string) float64 {
 		}
 		if strings.Contains(rawURL, "@") || strings.Count(host, "-") >= 3 {
 			risk += 0.4
+		} else if strings.Count(host, "-") >= 2 && suspiciousDomainTokens.MatchString(host) {
+			risk += 0.35
+		} else if suspiciousDomainTokens.MatchString(host) && !strings.HasSuffix(host, ".go.id") && !strings.HasSuffix(host, ".ac.id") {
+			risk += 0.25
 		}
 		if risk > 1.0 {
 			risk = 1.0
@@ -107,6 +113,9 @@ func ScoreLexicalPhishing(text string, urls []string) float64 {
 	}
 
 	combined := math.Max(urlScore, lexicalScore)
+	if urlScore >= 0.45 && lexicalScore >= 0.40 {
+		combined = math.Min(math.Max(urlScore, lexicalScore)+0.25, 0.98)
+	}
 	return round4(math.Min(combined, 1.0))
 }
 

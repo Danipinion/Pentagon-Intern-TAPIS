@@ -60,7 +60,7 @@ export function HistoryDetailModal({
       );
       if (mode === "fallback-download") {
         onNotify(
-          "Web Share file tidak didukung di browser ini; PNG kartu telah diunduh.",
+          "Fitur Bagikan langsung tidak didukung di browser ini; PNG kartu telah diunduh.",
           "info"
         );
       }
@@ -169,7 +169,7 @@ export function HistoryDetailModal({
             </div>
 
             {/* Bukti Verbatim & Sumber */}
-            <div className="mt-4 space-y-2.5 rounded-xl border-l-4 border-[#D91E24] bg-[#F7F8FA] p-4">
+            <div className="mt-4 space-y-2.5 rounded-xl border border-[#E2E6ED] bg-[#F7F8FA] p-4">
               <p className="text-[11px] font-bold tracking-wide text-[#B91C1C]">
                 KUTIPAN BUKTI VERBATIM (NLI)
               </p>

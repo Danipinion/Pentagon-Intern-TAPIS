@@ -33,6 +33,7 @@ interface InputStagingViewProps {
   onReset: () => void;
   onStartAnalysis: (simulateSseError: boolean) => void;
   onSimulateShareTarget: () => void;
+  initialShowForm?: boolean;
 }
 
 export function InputStagingView({
@@ -41,6 +42,7 @@ export function InputStagingView({
   onReset,
   onStartAnalysis,
   onSimulateShareTarget,
+  initialShowForm = false,
 }: InputStagingViewProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -80,7 +82,15 @@ export function InputStagingView({
     });
   };
 
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(
+    () => initialShowForm || selectedCount > 0,
+  );
+
+  useEffect(() => {
+    if (selectedCount > 0) {
+      setShowForm(true);
+    }
+  }, [selectedCount]);
 
   const readFileWithProgress = (
     file: File,
@@ -298,7 +308,7 @@ export function InputStagingView({
               className="absolute inset-0 opacity-65"
               style={{
                 backgroundImage:
-                  "radial-gradient(#CBD5E1 1.5px, transparent 1.5px)",
+                  "radial-gradient(#E2E6ED 1.5px, transparent 1.5px)",
                 backgroundSize: "24px 24px",
               }}
             />
@@ -970,7 +980,7 @@ export function InputStagingView({
                     className="inline-flex min-h-[30px] w-full cursor-pointer items-center gap-1.5 rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-2.5 py-1 text-left text-[11px] font-semibold text-[#D91E24] hover:bg-[#FEE2E2]"
                   >
                     <Share2 size={12} aria-hidden="true" />
-                    <span>Simulasi Share OS</span>
+                    <span>Simulasi Bagikan</span>
                   </button>
                 </div>
 

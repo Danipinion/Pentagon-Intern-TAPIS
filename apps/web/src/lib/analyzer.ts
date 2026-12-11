@@ -217,6 +217,11 @@ function shortPseudoHash(input: string): string {
 }
 
 interface ApiAnalysisResponse {
+  summary_card?: {
+    headline?: string;
+    key_finding?: string;
+    sources?: Array<{ title: string; domain: string; url: string }>;
+  };
   request_id: string;
   cached: boolean;
   verdict: string;
@@ -330,8 +335,15 @@ function mapApiResponseToAnalysisResult(
     pathwayC: {
       badgeLabel: api.pathways?.pathway_c?.badge_label ?? "Uji Fakta",
       detail: api.pathways?.pathway_c?.detail,
-      verbatimQuote: api.pathways?.pathway_c?.verbatim_quote ?? "",
-      sources: api.pathways?.pathway_c?.sources ?? [],
+      verbatimQuote:
+        api.pathways?.pathway_c?.verbatim_quote ||
+        api.summary_card?.key_finding ||
+        api.pathways?.pathway_c?.detail ||
+        "",
+      sources:
+        api.pathways?.pathway_c?.sources?.length
+          ? api.pathways.pathway_c.sources
+          : (api.summary_card?.sources ?? []),
       summaryMiniLabel: api.pathways?.pathway_c?.summary_mini_label ?? "Uji Fakta",
       summaryMiniValue: api.pathways?.pathway_c?.summary_mini_value ?? "-",
       skipped: api.pathways?.pathway_c?.skipped,
@@ -404,12 +416,16 @@ export async function analyzePayloadWithApi(
       return;
     }
 
-    if (stage === "ingestion" || stage === "stage1") {
+    if (stage === "ingestion" || stage === "media_bridge" || stage === "stage1") {
       onProgress((prev) => ({
         ...prev,
         stage1: { status: "running", detail: msg || prev.stage1.detail },
       }));
-    } else if (stage === "detection" || stage === "stage2") {
+    } else if (
+      stage === "parallel_detection" ||
+      stage === "detection" ||
+      stage === "stage2"
+    ) {
       onProgress((prev) => ({
         ...prev,
         stage1: { ...prev.stage1, status: "done" },
@@ -420,7 +436,11 @@ export async function analyzePayloadWithApi(
           pathwayCDetail: prev.stage2.pathwayCDetail,
         },
       }));
-    } else if (stage === "factcheck" || stage === "stage3") {
+    } else if (
+      stage === "fact_check" ||
+      stage === "factcheck" ||
+      stage === "stage3"
+    ) {
       onProgress((prev) => ({
         ...prev,
         stage1: { ...prev.stage1, status: "done" },

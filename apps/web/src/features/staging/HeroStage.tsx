@@ -1,4 +1,5 @@
-import { motion } from "framer-motion";
+import { useRef } from "react";
+import { motion, useScroll, useTransform } from "framer-motion";
 import {
   FileText,
   MessageSquare,
@@ -17,29 +18,40 @@ interface HeroStageProps {
  * floating peripheral cards (hidden below `lg` to preserve mobile clarity).
  */
 export function HeroStage({ onFocusInput }: HeroStageProps) {
+  const sectionRef = useRef<HTMLElement>(null);
+  const { scrollYProgress } = useScroll({
+    target: sectionRef,
+    offset: ["start start", "end start"],
+  });
+  const bgY = useTransform(scrollYProgress, [0, 1], [0, -60]);
+  const topAssetY = useTransform(scrollYProgress, [0, 1], [0, -40]);
+  const bottomAssetY = useTransform(scrollYProgress, [0, 1], [0, 48]);
+
   return (
     <section
+      ref={sectionRef}
       aria-label="Pengantar TAPIS"
       className="relative left-1/2 -mt-6 -mb-28 flex h-[calc(100dvh-64px)] w-screen -translate-x-1/2 flex-col items-center justify-center overflow-hidden px-4 sm:px-8 md:-mt-8 md:-mb-14"
     >
       {/* Subtle micro-dot texture with radial fade */}
-      <div
+      <motion.div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 opacity-55"
         style={{
-          backgroundImage:
-            "radial-gradient(#94A3B8 1.5px, transparent 1.5px)",
+          y: bgY,
+          backgroundImage: "radial-gradient(#717784 1.5px, transparent 1.5px)",
           backgroundSize: "24px 24px",
           maskImage:
-            "radial-gradient(ellipse 75% 70% at 50% 50%, #000 45%, transparent 100%)",
+            "radial-gradient(ellipse 75% 70% at 50% 50%, #0F1115 45%, transparent 100%)",
           WebkitMaskImage:
-            "radial-gradient(ellipse 75% 70% at 50% 50%, #000 45%, transparent 100%)",
+            "radial-gradient(ellipse 75% 70% at 50% 50%, #0F1115 45%, transparent 100%)",
         }}
       />
 
       {/* Top-Left Floating Asset: Forwarded Message / Phishing Snippet */}
       <motion.div
         aria-hidden="true"
+        style={{ y: topAssetY }}
         initial={{ opacity: 0, x: -24, y: -12, rotate: -6 }}
         animate={{ opacity: 1, x: 0, y: 0, rotate: -3 }}
         transition={{ duration: 0.5, delay: 0.1, ease: "easeOut" }}
@@ -100,6 +112,7 @@ export function HeroStage({ onFocusInput }: HeroStageProps) {
       {/* Bottom-Left Floating Asset: Forensic Breakdown */}
       <motion.div
         aria-hidden="true"
+        style={{ y: bottomAssetY }}
         initial={{ opacity: 0, x: -24, y: 16, rotate: 5 }}
         animate={{ opacity: 1, x: 0, y: 0, rotate: 2 }}
         transition={{ duration: 0.5, delay: 0.22, ease: "easeOut" }}
@@ -168,18 +181,18 @@ export function HeroStage({ onFocusInput }: HeroStageProps) {
         transition={{ duration: 0.45, ease: "easeOut" }}
         className="relative z-10 mx-auto flex max-w-[540px] flex-col items-center text-center"
       >
-        <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#E2E6ED] bg-[#FFFFFF] shadow-[0_10px_25px_-8px_rgba(15,17,21,0.12)]">
+        <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-lg border border-[#E2E6ED] bg-[#FFFFFF]">
           <TapisLogo variant="red" size={28} />
         </div>
 
-        <h1 className="font-display text-[30px] leading-[1.15] font-extrabold tracking-tight text-[#0F1115] sm:text-[42px]">
+        <h1 className="font-display text-4xl leading-[1.12] font-bold tracking-tight text-[#0F1115] sm:text-5xl">
           Tapis <span className="text-[#D91E24]">keruhnya</span>
           <span className="block font-bold text-[#525866]">
             informasi digital.
           </span>
         </h1>
 
-        <p className="mt-4 max-w-[460px] text-[14px] leading-relaxed text-[#525866] sm:text-[15px]">
+        <p className="mt-4 max-w-[48ch] text-base leading-relaxed text-[#525866]">
           Tempel pesan berantai, tautan, PDF, gambar, atau video, atau bagikan
           langsung dari WhatsApp &amp; Telegram.
         </p>
@@ -189,7 +202,7 @@ export function HeroStage({ onFocusInput }: HeroStageProps) {
           onClick={onFocusInput}
           whileHover={{ scale: 1.03 }}
           whileTap={{ scale: 0.97 }}
-          className="mt-6 inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full bg-[#D91E24] px-9 py-3 text-[13px] font-bold tracking-wider text-[#FFFFFF] uppercase transition-colors hover:bg-[#B5171C]"
+          className="mt-6 inline-flex min-h-[48px] cursor-pointer items-center justify-center rounded-md bg-[#D91E24] px-8 text-base font-bold text-[#FFFFFF] transition-colors hover:bg-[#B5171C]"
         >
           Mulai Sekarang
         </motion.button>

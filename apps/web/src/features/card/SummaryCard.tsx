@@ -76,19 +76,33 @@ export const SummaryCard = forwardRef<HTMLDivElement, SummaryCardProps>(
                 {result.pathwayA.summaryMiniValue}
               </p>
             </div>
-            <div className="rounded-lg border border-[#F87171] bg-[#FEE2E2] p-2.5">
-              <p className="text-[10px] font-semibold text-[#991B1B]">
+            <div
+              className={`rounded-lg border p-2.5 ${
+                result.verdict === "valid" ||
+                result.pathwayB.summaryMiniValue.startsWith("Aman")
+                  ? "border-[#6EE7B7] bg-[#ECFDF5] text-[#065F46]"
+                  : "border-[#F87171] bg-[#FEE2E2] text-[#991B1B]"
+              }`}
+            >
+              <p className="text-[10px] font-semibold">
                 {result.pathwayB.summaryMiniLabel}
               </p>
-              <p className="mt-0.5 text-xs font-bold text-[#991B1B]">
+              <p className="mt-0.5 text-xs font-bold">
                 {result.pathwayB.summaryMiniValue}
               </p>
             </div>
-            <div className="rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] p-2.5">
-              <p className="text-[10px] font-semibold text-[#B91C1C]">
+            <div
+              className={`rounded-lg border p-2.5 ${
+                result.verdict === "valid" ||
+                result.pathwayC.summaryMiniValue === "Terkonfirmasi"
+                  ? "border-[#6EE7B7] bg-[#ECFDF5] text-[#065F46]"
+                  : "border-[#FCA5A5] bg-[#FEF2F2] text-[#B91C1C]"
+              }`}
+            >
+              <p className="text-[10px] font-semibold">
                 {result.pathwayC.summaryMiniLabel}
               </p>
-              <p className="mt-0.5 text-xs font-bold text-[#B91C1C]">
+              <p className="mt-0.5 text-xs font-bold">
                 {result.pathwayC.summaryMiniValue}
               </p>
             </div>
@@ -107,14 +121,36 @@ export const SummaryCard = forwardRef<HTMLDivElement, SummaryCardProps>(
               </p>
             </div>
 
-            <div className="rounded-lg border border-[#6EE7B7] bg-[#ECFDF5] p-3">
-              <p className="text-[10px] font-bold tracking-wide text-[#065F46]">
-                FAKTA TERVERIFIKASI
+            <div
+              className={`rounded-lg border p-3 ${
+                result.verdict === "valid"
+                  ? "border-[#6EE7B7] bg-[#ECFDF5]"
+                  : "border-[#FCA5A5] bg-[#FEF2F2]"
+              }`}
+            >
+              <p
+                className={`text-[10px] font-bold tracking-wide ${
+                  result.verdict === "valid"
+                    ? "text-[#065F46]"
+                    : "text-[#B91C1C]"
+                }`}
+              >
+                {result.verdict === "valid"
+                  ? "FAKTA TERVERIFIKASI"
+                  : "KLARIFIKASI & BUKTI PEMBANTAH"}
               </p>
               <p className="mt-1 text-xs leading-relaxed font-medium text-[#0F1115]">
                 {result.verifiedFactSnippet}
               </p>
             </div>
+
+            {result.safeActionHint && (
+              <div className="rounded-lg border border-[#E2E6ED] bg-[#F7F8FA] p-3">
+                <p className="text-xs leading-relaxed font-semibold text-[#0F1115]">
+                  {result.safeActionHint}
+                </p>
+              </div>
+            )}
           </div>
         </div>
 
