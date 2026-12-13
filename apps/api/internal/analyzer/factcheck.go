@@ -61,19 +61,21 @@ var (
 		"kuliah": true, "digital": true, "nik": true, "rekening": true, "saldo": true,
 	}
 
-	feeClaimRegex     = regexp.MustCompile(`(?i)\b(biaya|tarif|bayar|membayar|dikenakan|administrasi|rp)\b`)
-	freePolicyRegex   = regexp.MustCompile(`(?i)\b(gratis|tidak dipungut biaya|tidak dikenakan biaya|tanpa biaya|bebas biaya|tidak berbayar|cuma-cuma)\b`)
-	titleTagRegex     = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
-	blockTextRegex    = regexp.MustCompile(`(?is)<(p|h1|h2|h3|h4|li)[^>]*>(.*?)</(p|h1|h2|h3|h4|li)>`)
-	htmlTagRegex      = regexp.MustCompile(`<[^>]+>`)
-	scriptStyleRe     = regexp.MustCompile(`(?is)<(script|style|noscript|nav|header|footer)[^>]*>.*?</(script|style|noscript|nav|header|footer)>`)
-	nonWordCleanRe    = regexp.MustCompile(`[^\p{L}\p{N}\s]+`)
-	embeddedURLRe     = regexp.MustCompile(`https?://[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]+`)
-	ddgResultRe       = regexp.MustCompile(`(?is)<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>`)
-	ddgSnippetRe      = regexp.MustCompile(`(?is)<a[^>]+class="result__snippet"[^>]*>(.*?)</a>|<div[^>]+class="result__snippet"[^>]*>(.*?)</div>`)
-	bingResultBlockRe = regexp.MustCompile(`(?is)<li[^>]+class="[^"]*\bb_algo\b[^"]*"[^>]*>(.*?)</li>`)
-	bingAnchorRe      = regexp.MustCompile(`(?is)<h2[^>]*>.*?<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>`)
-	bingCaptionRe     = regexp.MustCompile(`(?is)<div[^>]+class="[^"]*\bb_caption\b[^"]*"[^>]*>(.*?)</div>`)
+	feeClaimRegex      = regexp.MustCompile(`(?i)\b(biaya|tarif|bayar|membayar|dikenakan|administrasi|rp)\b`)
+	freePolicyRegex    = regexp.MustCompile(`(?i)\b(gratis|tidak dipungut biaya|tidak dikenakan biaya|tanpa biaya|bebas biaya|tidak berbayar|cuma-cuma)\b`)
+	debunkHeadlineRe   = regexp.MustCompile(`(?i)(\[hoaks\]|\[cek fakta\]|\[disinformasi\]|\bhoaks\b|\bhoax\b|tidak benar|faktanya|disinformasi|penipuan|keliru|fitnah|bantah|membantah)`)
+	titleTagRegex      = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
+	blockTextRegex     = regexp.MustCompile(`(?is)<(p|h1|h2|h3|h4|li)[^>]*>(.*?)</(p|h1|h2|h3|h4|li)>`)
+	htmlTagRegex       = regexp.MustCompile(`<[^>]+>`)
+	scriptStyleRe      = regexp.MustCompile(`(?is)<(script|style|noscript|nav|header|footer)[^>]*>.*?</(script|style|noscript|nav|header|footer)>`)
+	nonWordCleanRe     = regexp.MustCompile(`[^\p{L}\p{N}\s]+`)
+	embeddedURLRe      = regexp.MustCompile(`https?://[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]+`)
+	googleNewsDataAURe = regexp.MustCompile(`(?i)data-n-au="([^"]+)"`)
+	ddgResultRe        = regexp.MustCompile(`(?is)<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>`)
+	ddgSnippetRe       = regexp.MustCompile(`(?is)<a[^>]+class="result__snippet"[^>]*>(.*?)</a>|<div[^>]+class="result__snippet"[^>]*>(.*?)</div>`)
+	bingResultBlockRe  = regexp.MustCompile(`(?is)<li[^>]+class="[^"]*\bb_algo\b[^"]*"[^>]*>(.*?)</li>`)
+	bingAnchorRe       = regexp.MustCompile(`(?is)<h2[^>]*>.*?<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>`)
+	bingCaptionRe      = regexp.MustCompile(`(?is)<div[^>]+class="[^"]*\bb_caption\b[^"]*"[^>]*>(.*?)</div>`)
 )
 
 type searchCandidate struct {
@@ -149,19 +151,30 @@ func buildSearchQueries(claim string, profile ContextProfile) []string {
 
 	if len(kw) >= 2 {
 		topic := fmt.Sprintf("%s %s", kw[0], kw[1])
-		if isFeeClaim || profile.Archetype == "gov_policy_hoax" {
+		if isFeeClaim {
 			return UniqueStrings([]string{
-				topic + " berbayar hoaks",
-				kw[0] + " berbayar hoaks",
 				topic + " gratis tidak dipungut biaya",
+				topic + " berbayar hoaks",
+				fmt.Sprintf(`"%s" hoaks turnbackhoax komdigi`, topic),
+				kw[0] + " berbayar hoaks",
 				fmt.Sprintf(`"%s" "%s" hoaks`, kw[0], kw[1]),
 				topic + " biaya resmi",
+			})
+		}
+		if profile.Archetype == "gov_policy_hoax" {
+			return UniqueStrings([]string{
+				topic + " berbayar hoaks",
+				fmt.Sprintf(`"%s" hoaks turnbackhoax komdigi`, topic),
+				topic + " gratis tidak dipungut biaya",
+				fmt.Sprintf(`"%s" "%s" hoaks`, kw[0], kw[1]),
+				topic + " resmi",
 			})
 		}
 		switch profile.Archetype {
 		case "health_rumor":
 			return UniqueStrings([]string{
 				topic + " hoaks fakta",
+				fmt.Sprintf(`"%s" hoaks turnbackhoax kemenkes`, topic),
 				topic + " kemenkes bpom",
 				fmt.Sprintf(`"%s" "%s" hoaks`, kw[0], kw[1]),
 				topic,
@@ -169,6 +182,7 @@ func buildSearchQueries(claim string, profile ContextProfile) []string {
 		case "prize_scam", "phishing_lure":
 			return UniqueStrings([]string{
 				topic + " penipuan hoaks",
+				fmt.Sprintf(`"%s" penipuan turnbackhoax`, topic),
 				fmt.Sprintf(`"%s" "%s" penipuan`, kw[0], kw[1]),
 				topic + " resmi",
 			})
@@ -195,7 +209,7 @@ func buildSearchQueries(claim string, profile ContextProfile) []string {
 	}
 	if len(kw) == 1 {
 		if isFeeClaim || profile.Archetype == "gov_policy_hoax" {
-			return UniqueStrings([]string{kw[0] + " berbayar hoaks", kw[0] + " gratis biaya", kw[0]})
+			return UniqueStrings([]string{kw[0] + " gratis biaya", kw[0] + " berbayar hoaks", kw[0] + " hoaks turnbackhoax", kw[0]})
 		}
 		if profile.Archetype == "health_rumor" {
 			return UniqueStrings([]string{kw[0] + " hoaks fakta", kw[0] + " bpom kemenkes", kw[0]})
@@ -462,7 +476,13 @@ func VerifyClaimsOnline(
 				topSent = sentences[0]
 			}
 
-			if isFeeClaim && !isFreeClaim && len(keywords) > 0 {
+			if len(keywords) > 0 && debunkHeadlineRe.MatchString(resolvedTitle) && strings.Contains(strings.ToLower(resolvedTitle), strings.ToLower(keywords[0])) {
+				topStance = "Contradiction"
+				topScore = 0.91
+				topSent = resolvedTitle
+			}
+
+			if topStance == "Neutral" && isFeeClaim && !isFreeClaim && len(keywords) > 0 {
 				for _, sent := range sentences {
 					if freePolicyRegex.MatchString(sent) && strings.Contains(strings.ToLower(sent), strings.ToLower(keywords[0])) {
 						topStance = "Contradiction"
@@ -471,7 +491,7 @@ func VerifyClaimsOnline(
 						break
 					}
 				}
-			} else if isFreeClaim && len(keywords) > 0 {
+			} else if topStance == "Neutral" && isFreeClaim && len(keywords) > 0 {
 				for _, sent := range sentences {
 					if freePolicyRegex.MatchString(sent) && strings.Contains(strings.ToLower(sent), strings.ToLower(keywords[0])) {
 						topStance = "Entailment"
@@ -673,20 +693,29 @@ func querySearchEngine(ctx context.Context, client *http.Client, searxngURL, cla
 		}
 	}
 
-	for _, q := range queries {
+	var rssPool []searchCandidate
+	seenRSSURLs := make(map[string]bool)
+	queryCap := len(queries)
+	if queryCap > 3 {
+		queryCap = 3
+	}
+	for _, q := range queries[:queryCap] {
 		rssItems := searchGoogleNewsRSS(ctx, client, q, maxURLs*4)
-		var relevant []searchCandidate
 		for _, item := range rssItems {
+			if seenRSSURLs[item.URL] {
+				continue
+			}
 			if isRelevantToClaim(item.Title+" "+item.Snippet, keywords) {
-				relevant = append(relevant, item)
-				if len(relevant) >= maxURLs {
-					break
+				seenRSSURLs[item.URL] = true
+				rssPool = append(rssPool, item)
+				if len(rssPool) >= maxURLs*2 {
+					return rssPool
 				}
 			}
 		}
-		if len(relevant) > 0 {
-			return relevant
-		}
+	}
+	if len(rssPool) > 0 {
+		return rssPool
 	}
 
 	return nil
@@ -979,14 +1008,57 @@ func searchGoogleNewsRSS(ctx context.Context, client *http.Client, query string,
 	return results
 }
 
+func resolveGoogleNewsPage(ctx context.Context, client *http.Client, rawURL string) string {
+	if !strings.Contains(rawURL, "news.google.com") {
+		return rawURL
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return rawURL
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return rawURL
+	}
+	defer resp.Body.Close()
+
+	if resp.Request != nil && resp.Request.URL != nil {
+		final := resp.Request.URL.String()
+		if final != "" && !strings.Contains(final, "news.google.com") {
+			return final
+		}
+	}
+
+	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, 256*1024))
+	if err != nil {
+		return rawURL
+	}
+	if match := googleNewsDataAURe.FindSubmatch(bodyBytes); len(match) >= 2 {
+		target := html.UnescapeString(strings.TrimSpace(string(match[1])))
+		if strings.HasPrefix(target, "http://") || strings.HasPrefix(target, "https://") {
+			return target
+		}
+	}
+	return rawURL
+}
+
 func scrapeArticleWithTitle(ctx context.Context, client *http.Client, cand searchCandidate) (string, string) {
-	if strings.Contains(cand.URL, "news.google.com") {
-		return cand.Snippet, cand.Title
+	targetURL := cand.URL
+	if strings.Contains(targetURL, "news.google.com") {
+		targetURL = resolveGoogleNewsPage(ctx, client, targetURL)
+		if strings.Contains(targetURL, "news.google.com") {
+			return cand.Snippet, cand.Title
+		}
 	}
 	reqCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, cand.URL, nil)
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, targetURL, nil)
 	if err != nil {
 		return cand.Snippet, cand.Title
 	}
@@ -1005,7 +1077,7 @@ func scrapeArticleWithTitle(ctx context.Context, client *http.Client, cand searc
 			rawHTML := string(bodyBytes)
 			if tm := titleTagRegex.FindStringSubmatch(rawHTML); len(tm) >= 2 {
 				cleanTitle := strings.Join(strings.Fields(html.UnescapeString(htmlTagRegex.ReplaceAllString(tm[1], " "))), " ")
-				if cleanTitle != "" {
+				if cleanTitle != "" && !strings.Contains(strings.ToLower(cleanTitle), "google news") {
 					pageTitle = cleanTitle
 				}
 			}

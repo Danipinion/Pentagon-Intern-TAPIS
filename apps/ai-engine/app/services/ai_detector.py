@@ -29,7 +29,7 @@ def _softmax(logits: np.ndarray) -> np.ndarray:
     return e / np.sum(e, axis=-1, keepdims=True)
 
 
-def _extract_ai_score(logits: np.ndarray) -> float:
+def _extract_ai_score(logits: np.ndarray, word_count: int = 40) -> float:
     if logits.ndim == 3:
         token_vecs = logits[0]
         if token_vecs.shape[0] < 2:
@@ -42,7 +42,12 @@ def _extract_ai_score(logits: np.ndarray) -> float:
 
     flat = logits.reshape(-1)
     if flat.size >= 2:
-        p = _softmax(flat[:2])
+        temperature = 1.85
+        scaled = flat[:2] / temperature
+        if word_count < 35:
+            short_penalty = min((35 - word_count) * 0.055, 1.25)
+            scaled = np.array([scaled[0] + short_penalty, scaled[1]], dtype=np.float32)
+        p = _softmax(scaled)
         return float(p[1])
     return float(1.0 / (1.0 + np.exp(-flat[0])))
 
@@ -64,6 +69,7 @@ async def detect_ai_text(text: str) -> float:
     valid_names = {inp.name for inp in session.get_inputs()}
 
     for chunk in chunks[:8]:
+        chunk_words = len(chunk.split())
         enc = tokenizer.encode(chunk)
         ids = enc.ids[:512]
         mask = [1] * len(ids)
@@ -75,7 +81,7 @@ async def detect_ai_text(text: str) -> float:
         if "token_type_ids" in valid_names:
             inputs["token_type_ids"] = np.zeros_like(input_ids)
         logits = session.run(None, inputs)[0]
-        probs.append(_extract_ai_score(logits))
+        probs.append(_extract_ai_score(logits, word_count=chunk_words))
 
     return round(float(np.mean(probs)), 4)
 
