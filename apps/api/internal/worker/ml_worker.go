@@ -239,6 +239,22 @@ func (w *MLWorker) DetectText(text string, urls []string) (TextDetectResult, err
 	return res, err
 }
 
+func (w *MLWorker) EmbedTexts(texts []string, isQuery bool) ([][]float64, error) {
+	if len(texts) == 0 {
+		return nil, nil
+	}
+	req := map[string]any{
+		"cmd":      "embed",
+		"texts":    texts,
+		"is_query": isQuery,
+	}
+	var wrapper struct {
+		Vectors [][]float64 `json:"vectors"`
+	}
+	err := w.call(req, &wrapper)
+	return wrapper.Vectors, err
+}
+
 func (w *MLWorker) ScoreNLI(pairs []NLIPair) ([]NLIResult, error) {
 	if len(pairs) == 0 {
 		return nil, nil

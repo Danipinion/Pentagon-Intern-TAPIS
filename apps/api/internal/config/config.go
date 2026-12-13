@@ -31,11 +31,13 @@ type Config struct {
 func Load() Config {
 	loadDotEnv(".env")
 	loadDotEnv(filepath.Join("..", ".env"))
+	loadDotEnv(filepath.Join("..", "..", ".env"))
 	loadDotEnv(filepath.Join("..", "ai-engine", ".env"))
+	loadDotEnv(filepath.Join("..", "..", "ai-engine", ".env"))
 
 	aiDir := envOrDefault("AI_ENGINE_DIR", detectAIEngineDir())
 	pyBin := envOrDefault("PYTHON_BIN", detectPythonBin(aiDir))
-	modelsDir := envOrDefault("MODELS_DIR", filepath.Join(aiDir, "models"))
+	modelsDir := envOrDefault("MODELS_DIR", detectModelsDir(aiDir))
 
 	rawOrigins := envOrDefault("CORS_ORIGINS", "*")
 	var origins []string
@@ -72,6 +74,7 @@ func Load() Config {
 func detectAIEngineDir() string {
 	candidates := []string{
 		filepath.Join("..", "ai-engine"),
+		filepath.Join("apps", "ai-engine"),
 		"ai-engine",
 		"/app/ai-engine",
 	}
@@ -86,17 +89,36 @@ func detectAIEngineDir() string {
 	return filepath.Join("..", "ai-engine")
 }
 
+func detectModelsDir(aiDir string) string {
+	candidates := []string{
+		filepath.Join(aiDir, "models"),
+		filepath.Join(aiDir, "..", "..", "ai-engine", "models"),
+	}
+	for _, c := range candidates {
+		if info, err := os.Stat(filepath.Join(c, "phishing-embedder")); err == nil && info.IsDir() {
+			if abs, err := filepath.Abs(c); err == nil {
+				return abs
+			}
+			return c
+		}
+	}
+	return filepath.Join(aiDir, "models")
+}
+
 func detectPythonBin(aiDir string) string {
+	legacyAIDir := filepath.Join(aiDir, "..", "..", "ai-engine")
 	var candidates []string
 	if runtime.GOOS == "windows" {
 		candidates = []string{
 			filepath.Join(aiDir, ".venv", "Scripts", "python.exe"),
+			filepath.Join(legacyAIDir, ".venv", "Scripts", "python.exe"),
 			"python.exe",
 			"python",
 		}
 	} else {
 		candidates = []string{
 			filepath.Join(aiDir, ".venv", "bin", "python"),
+			filepath.Join(legacyAIDir, ".venv", "bin", "python"),
 			"/opt/venv/bin/python",
 			"python3",
 			"python",
@@ -104,6 +126,9 @@ func detectPythonBin(aiDir string) string {
 	}
 	for _, c := range candidates {
 		if _, err := os.Stat(c); err == nil {
+			if abs, err := filepath.Abs(c); err == nil {
+				return abs
+			}
 			return c
 		}
 	}
@@ -132,6 +157,14 @@ func loadDotEnv(path string) {
 		}
 		k := strings.TrimSpace(line[:idx])
 		v := strings.Trim(strings.TrimSpace(line[idx+1:]), `"'`)
+		if k == "MODELS_DIR" || k == "AI_ENGINE_DIR" || k == "PYTHON_BIN" {
+			if !filepath.IsAbs(v) {
+				v = filepath.Join(filepath.Dir(path), v)
+			}
+			if abs, err := filepath.Abs(v); err == nil {
+				v = abs
+			}
+		}
 		if os.Getenv(k) == "" {
 			_ = os.Setenv(k, v)
 		}

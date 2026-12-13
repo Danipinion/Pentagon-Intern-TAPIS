@@ -27,12 +27,61 @@ def _release_models(*names: str) -> None:
         gc.collect()
 
 
+async def _embed_texts_batch(texts: list[str], prefix: str = "passage: ") -> list[list[float]]:
+    if not texts:
+        return []
+    bundle = await model_manager.get("phishing_embedder")
+    session = bundle["session"]
+    tokenizer = bundle["tokenizer"]
+    if session is None or tokenizer is None:
+        return []
+
+    encoded = [
+        tokenizer.encode(f"{prefix}{(t or '')[:600]}").ids[:256]
+        for t in texts
+    ]
+    max_len = max((len(ids) for ids in encoded), default=0)
+    if max_len == 0:
+        return []
+
+    pad_id = tokenizer.token_to_id("<pad>")
+    if pad_id is None:
+        pad_id = 0
+
+    batch_ids = np.full((len(encoded), max_len), pad_id, dtype=np.int64)
+    batch_mask = np.zeros((len(encoded), max_len), dtype=np.int64)
+    for row, ids in enumerate(encoded):
+        if ids:
+            batch_ids[row, : len(ids)] = ids
+            batch_mask[row, : len(ids)] = 1
+
+    valid_names = {inp.name for inp in session.get_inputs()}
+    feed = {
+        "input_ids": batch_ids,
+        "attention_mask": batch_mask,
+    }
+    if "token_type_ids" in valid_names:
+        feed["token_type_ids"] = np.zeros_like(batch_ids)
+
+    out = session.run(None, feed)[0]
+    mask_expanded = batch_mask[:, :, None].astype(np.float32)
+    summed = (out * mask_expanded).sum(axis=1)
+    counts = np.clip(mask_expanded.sum(axis=1), a_min=1e-9, a_max=None)
+    pooled = summed / counts
+    norms = np.linalg.norm(pooled, axis=1, keepdims=True) + 1e-9
+    normalized = pooled / norms
+    return [[round(float(v), 5) for v in row] for row in normalized]
+
+
 async def _score_nli_batch(pairs: list[dict]) -> list[dict]:
     if not pairs:
         return []
     bundle = await model_manager.get("nli_verifier")
     session = bundle["session"]
     tokenizer = bundle["tokenizer"]
+    contra_idx = bundle.get("contra_idx", 0)
+    entail_idx = bundle.get("entail_idx", 1)
+    neutral_idx = bundle.get("neutral_idx", 2)
     if session is None or tokenizer is None:
         return [{"stance": "Neutral", "score": 0.5} for _ in pairs]
 
@@ -71,9 +120,9 @@ async def _score_nli_batch(pairs: list[dict]) -> list[dict]:
 
     results = []
     for probs in probs_batch:
-        contra_p = float(probs[0])
-        entail_p = float(probs[1])
-        neutral_p = float(probs[2])
+        contra_p = float(probs[contra_idx])
+        entail_p = float(probs[entail_idx])
+        neutral_p = float(probs[neutral_idx])
         if contra_p >= NLI_CONFIDENCE_THRESHOLD and contra_p > entail_p:
             results.append({"stance": "Contradiction", "score": round(contra_p, 4)})
         elif entail_p >= NLI_CONFIDENCE_THRESHOLD and entail_p > contra_p:
@@ -99,6 +148,13 @@ async def handle_request(req: dict) -> dict:
             model_manager.get("text_ai_detector"),
         )
         return {"ok": True}
+
+    if cmd == "embed":
+        texts = req.get("texts", [])
+        is_query = bool(req.get("is_query", False))
+        prefix = "query: " if is_query else "passage: "
+        vectors = await _embed_texts_batch(texts, prefix=prefix)
+        return {"ok": True, "vectors": vectors}
 
     if cmd == "nli":
         pairs = req.get("pairs", [])

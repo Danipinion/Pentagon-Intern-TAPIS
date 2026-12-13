@@ -1,4 +1,5 @@
 import re
+import json
 import html
 import asyncio
 import xml.etree.ElementTree as ET
@@ -34,12 +35,39 @@ DEBUNK_PATTERN = re.compile(
 NLI_CONFIDENCE_THRESHOLD = 0.65
 
 
+def _resolve_nli_label_indices(cfg_path) -> Tuple[int, int, int]:
+    contra_idx, entail_idx, neutral_idx = 0, 1, 2
+    if cfg_path.exists():
+        try:
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            id2label = cfg.get("id2label", {})
+            for k, v in id2label.items():
+                idx = int(k)
+                label = str(v).lower()
+                if "contra" in label:
+                    contra_idx = idx
+                elif "entail" in label:
+                    entail_idx = idx
+                elif "neutral" in label:
+                    neutral_idx = idx
+        except Exception:
+            pass
+    return contra_idx, entail_idx, neutral_idx
+
+
 def _load_nli_model():
     model_dir = settings.MODELS_DIR / "nli-verifier"
     session = model_manager.create_ort_session(model_dir / "model_quantized.onnx")
     tok_path = model_dir / "tokenizer.json"
     tokenizer = Tokenizer.from_file(str(tok_path)) if tok_path.exists() else None
-    return {"session": session, "tokenizer": tokenizer}
+    contra_idx, entail_idx, neutral_idx = _resolve_nli_label_indices(model_dir / "config.json")
+    return {
+        "session": session,
+        "tokenizer": tokenizer,
+        "contra_idx": contra_idx,
+        "entail_idx": entail_idx,
+        "neutral_idx": neutral_idx,
+    }
 
 
 model_manager.register("nli_verifier", _load_nli_model)
@@ -180,6 +208,9 @@ async def _score_nli_pair(premise: str, hypothesis: str) -> Tuple[Literal["Entai
     bundle = await model_manager.get("nli_verifier")
     session = bundle["session"]
     tokenizer = bundle["tokenizer"]
+    contra_idx = bundle.get("contra_idx", 0)
+    entail_idx = bundle.get("entail_idx", 1)
+    neutral_idx = bundle.get("neutral_idx", 2)
 
     if session is None or tokenizer is None:
         return "Neutral", 0.5
@@ -199,9 +230,9 @@ async def _score_nli_pair(premise: str, hypothesis: str) -> Tuple[Literal["Entai
     logits = session.run(None, filtered_feed)[0]
     probs = _softmax(logits)[0]
 
-    contra_p = float(probs[0])
-    entail_p = float(probs[1])
-    neutral_p = float(probs[2])
+    contra_p = float(probs[contra_idx])
+    entail_p = float(probs[entail_idx])
+    neutral_p = float(probs[neutral_idx])
 
     if contra_p >= NLI_CONFIDENCE_THRESHOLD and contra_p > entail_p:
         return "Contradiction", round(contra_p, 4)

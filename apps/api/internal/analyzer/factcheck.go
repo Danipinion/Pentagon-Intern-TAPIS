@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -47,9 +48,23 @@ var (
 		"buka": true, "perhatian": true, "sementara": true, "ulang": true, "tidak": true, "jam": true,
 	}
 
+	agencyWords = map[string]bool{
+		"komdigi": true, "kemkomdigi": true, "kominfo": true, "kemendikbud": true, "kemendikbudristek": true,
+		"kemdiktisaintek": true, "kemenkes": true, "kemensos": true, "kemenag": true, "kemenkeu": true,
+		"dukcapil": true, "bpom": true, "ojk": true, "polri": true, "pln": true, "bpjs": true,
+		"pertamina": true, "bri": true, "bni": true, "bca": true, "mandiri": true, "bsi": true,
+	}
+
+	topicWords = map[string]bool{
+		"tarif": true, "berlangganan": true, "biaya": true, "vaksin": true, "bansos": true,
+		"subsidi": true, "pajak": true, "gaji": true, "kuota": true, "beasiswa": true,
+		"kuliah": true, "digital": true, "nik": true, "rekening": true, "saldo": true,
+	}
+
 	feeClaimRegex     = regexp.MustCompile(`(?i)\b(biaya|tarif|bayar|membayar|dikenakan|administrasi|rp)\b`)
 	freePolicyRegex   = regexp.MustCompile(`(?i)\b(gratis|tidak dipungut biaya|tidak dikenakan biaya|tanpa biaya|bebas biaya|tidak berbayar|cuma-cuma)\b`)
-	paragraphRegex    = regexp.MustCompile(`(?is)<p[^>]*>(.*?)</p>`)
+	titleTagRegex     = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
+	blockTextRegex    = regexp.MustCompile(`(?is)<(p|h1|h2|h3|h4|li)[^>]*>(.*?)</(p|h1|h2|h3|h4|li)>`)
 	htmlTagRegex      = regexp.MustCompile(`<[^>]+>`)
 	scriptStyleRe     = regexp.MustCompile(`(?is)<(script|style|noscript|nav|header|footer)[^>]*>.*?</(script|style|noscript|nav|header|footer)>`)
 	nonWordCleanRe    = regexp.MustCompile(`[^\p{L}\p{N}\s]+`)
@@ -66,6 +81,7 @@ type searchCandidate struct {
 	URL     string
 	Domain  string
 	Snippet string
+	Direct  bool
 }
 
 type rssFeed struct {
@@ -85,23 +101,27 @@ func extractCoreKeywords(claim string) []string {
 	noURLs := embeddedURLRe.ReplaceAllString(claim, " ")
 	clean := nonWordCleanRe.ReplaceAllString(normalizeOCRText(noURLs), " ")
 	tokens := strings.Fields(clean)
-	var acronyms, proper, other []string
+	var acronyms, proper, topics, other, agencies []string
 
 	for _, t := range tokens {
 		low := strings.ToLower(t)
 		if stopwords[low] || len(t) <= 2 || isAllDigits(t) {
 			continue
 		}
-		if t == strings.ToUpper(t) && hasLetter(t) {
+		if agencyWords[low] {
+			agencies = append(agencies, t)
+		} else if t == strings.ToUpper(t) && hasLetter(t) {
 			acronyms = append(acronyms, t)
 		} else if len(t) > 0 && unicode.IsUpper(rune(t[0])) {
 			proper = append(proper, t)
+		} else if topicWords[low] {
+			topics = append(topics, t)
 		} else {
 			other = append(other, t)
 		}
 	}
 
-	combined := append(append(acronyms, proper...), other...)
+	combined := append(append(append(append(acronyms, proper...), topics...), other...), agencies...)
 	return UniqueStrings(combined)
 }
 
@@ -123,18 +143,41 @@ func hasLetter(s string) bool {
 	return false
 }
 
-func buildSearchQueries(claim string) []string {
+func buildSearchQueries(claim string, profile ContextProfile) []string {
 	kw := extractCoreKeywords(claim)
 	isFeeClaim := feeClaimRegex.MatchString(claim)
 
 	if len(kw) >= 2 {
 		topic := fmt.Sprintf("%s %s", kw[0], kw[1])
-		if isFeeClaim {
+		if isFeeClaim || profile.Archetype == "gov_policy_hoax" {
 			return UniqueStrings([]string{
 				topic + " berbayar hoaks",
+				kw[0] + " berbayar hoaks",
 				topic + " gratis tidak dipungut biaya",
 				fmt.Sprintf(`"%s" "%s" hoaks`, kw[0], kw[1]),
 				topic + " biaya resmi",
+			})
+		}
+		switch profile.Archetype {
+		case "health_rumor":
+			return UniqueStrings([]string{
+				topic + " hoaks fakta",
+				topic + " kemenkes bpom",
+				fmt.Sprintf(`"%s" "%s" hoaks`, kw[0], kw[1]),
+				topic,
+			})
+		case "prize_scam", "phishing_lure":
+			return UniqueStrings([]string{
+				topic + " penipuan hoaks",
+				fmt.Sprintf(`"%s" "%s" penipuan`, kw[0], kw[1]),
+				topic + " resmi",
+			})
+		case "official_info":
+			return UniqueStrings([]string{
+				topic + " resmi",
+				topic + " jadwal pengumuman",
+				fmt.Sprintf(`"%s" "%s" hoaks`, kw[0], kw[1]),
+				topic,
 			})
 		}
 		if len(kw) >= 3 {
@@ -151,8 +194,14 @@ func buildSearchQueries(claim string) []string {
 		})
 	}
 	if len(kw) == 1 {
-		if isFeeClaim {
+		if isFeeClaim || profile.Archetype == "gov_policy_hoax" {
 			return UniqueStrings([]string{kw[0] + " berbayar hoaks", kw[0] + " gratis biaya", kw[0]})
+		}
+		if profile.Archetype == "health_rumor" {
+			return UniqueStrings([]string{kw[0] + " hoaks fakta", kw[0] + " bpom kemenkes", kw[0]})
+		}
+		if profile.Archetype == "prize_scam" || profile.Archetype == "phishing_lure" {
+			return UniqueStrings([]string{kw[0] + " penipuan hoaks", kw[0] + " resmi", kw[0]})
 		}
 		return UniqueStrings([]string{kw[0] + " resmi", fmt.Sprintf(`"%s" hoaks`, kw[0]), kw[0]})
 	}
@@ -212,9 +261,82 @@ func sentenceMatchesAspect(sentence string, keywords []string, isFeeClaim bool) 
 		strings.Contains(lowered, "faktanya")
 }
 
+func rankPassagesBySemantics(claim string, candidates []string, ml *worker.MLWorker, topK int) []string {
+	if ml == nil || len(candidates) <= topK {
+		return candidates
+	}
+	queryVecs, err := ml.EmbedTexts([]string{claim}, true)
+	if err != nil || len(queryVecs) == 0 {
+		return candidates
+	}
+	passageVecs, err := ml.EmbedTexts(candidates, false)
+	if err != nil || len(passageVecs) != len(candidates) {
+		return candidates
+	}
+
+	claimVec := queryVecs[0]
+	type ranked struct {
+		idx int
+		sim float64
+	}
+	scored := make([]ranked, 0, len(candidates))
+	for i := range candidates {
+		sim := cosineSimilarity(claimVec, passageVecs[i])
+		if sim >= 0.72 {
+			scored = append(scored, ranked{idx: i, sim: sim})
+		}
+	}
+	if len(scored) == 0 {
+		return candidates
+	}
+	sort.Slice(scored, func(i, j int) bool {
+		return scored[i].sim > scored[j].sim
+	})
+	if len(scored) > topK {
+		scored = scored[:topK]
+	}
+	out := make([]string, len(scored))
+	for i, item := range scored {
+		out[i] = candidates[item.idx]
+	}
+	return out
+}
+
+func buildDirectCandidates(directURLs []string) []searchCandidate {
+	var out []searchCandidate
+	seen := make(map[string]bool)
+	for _, raw := range directURLs {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" || seen[trimmed] {
+			continue
+		}
+		domain := extractHost(trimmed)
+		if domain == "" || isBlockedDomain(domain) {
+			continue
+		}
+		if ScoreURLsRisk([]string{trimmed}) > 0.25 {
+			continue
+		}
+		seen[trimmed] = true
+		out = append(out, searchCandidate{
+			Title:   domain,
+			URL:     trimmed,
+			Domain:  domain,
+			Snippet: "",
+			Direct:  true,
+		})
+		if len(out) >= 2 {
+			break
+		}
+	}
+	return out
+}
+
 func VerifyClaimsOnline(
 	ctx context.Context,
 	claims []string,
+	profile ContextProfile,
+	directURLs []string,
 	searxngURL string,
 	maxURLs int,
 	scrapeTimeoutSec float64,
@@ -228,31 +350,80 @@ func VerifyClaimsOnline(
 		Timeout: time.Duration(scrapeTimeoutSec*1000) * time.Millisecond,
 	}
 
-	var evidences []models.SourceEvidence
-	bestSentence := ""
-	bestScore := 0.0
-	overallStatus := "Unverified"
+	maxClaimsToVerify := 2
+	if len(claims) < maxClaimsToVerify {
+		maxClaimsToVerify = len(claims)
+	}
 
-	claim := claims[0]
-	keywords := extractCoreKeywords(claim)
-	isFeeClaim := feeClaimRegex.MatchString(claim)
-	items := querySearchEngine(ctx, client, searxngURL, claim, keywords, maxURLs)
+	articleCache := make(map[string]string)
+	titleCache := make(map[string]string)
+	evidenceByURL := make(map[string]models.SourceEvidence)
 
-	if len(items) > 0 {
-		texts := make([]string, len(items))
-		var wg sync.WaitGroup
-		for idx, item := range items {
-			wg.Add(1)
-			go func(i int, cand searchCandidate) {
-				defer wg.Done()
-				texts[i] = scrapeArticle(ctx, client, cand)
-			}(idx, item)
+	bestContraSentence := ""
+	bestContraScore := 0.0
+	bestEntailSentence := ""
+	bestEntailScore := 0.0
+
+	directCandidates := buildDirectCandidates(directURLs)
+
+	for claimIdx, claim := range claims[:maxClaimsToVerify] {
+		keywords := extractCoreKeywords(claim)
+		isFeeClaim := feeClaimRegex.MatchString(claim)
+		isFreeClaim := freePolicyRegex.MatchString(claim)
+
+		var items []searchCandidate
+		seenItemURLs := make(map[string]bool)
+		if claimIdx == 0 {
+			for _, dc := range directCandidates {
+				items = append(items, dc)
+				seenItemURLs[dc.URL] = true
+			}
 		}
-		wg.Wait()
+		searched := querySearchEngine(ctx, client, searxngURL, claim, profile, keywords, maxURLs)
+		for _, si := range searched {
+			if !seenItemURLs[si.URL] {
+				items = append(items, si)
+				seenItemURLs[si.URL] = true
+			}
+		}
+		if len(items) == 0 {
+			continue
+		}
 
-		for idx, item := range items {
-			articleText := texts[idx]
-			if !isRelevantToClaim(item.Title+" "+articleText, keywords) {
+		var uncached []searchCandidate
+		for _, item := range items {
+			if _, ok := articleCache[item.URL]; !ok {
+				uncached = append(uncached, item)
+			}
+		}
+
+		if len(uncached) > 0 {
+			fetched := make([]string, len(uncached))
+			fetchedTitles := make([]string, len(uncached))
+			var wg sync.WaitGroup
+			for idx, item := range uncached {
+				wg.Add(1)
+				go func(i int, cand searchCandidate) {
+					defer wg.Done()
+					fetched[i], fetchedTitles[i] = scrapeArticleWithTitle(ctx, client, cand)
+				}(idx, item)
+			}
+			wg.Wait()
+			for idx, item := range uncached {
+				articleCache[item.URL] = fetched[idx]
+				if fetchedTitles[idx] != "" {
+					titleCache[item.URL] = fetchedTitles[idx]
+				}
+			}
+		}
+
+		for _, item := range items {
+			articleText := articleCache[item.URL]
+			resolvedTitle := item.Title
+			if t, ok := titleCache[item.URL]; ok && t != "" && (item.Direct || resolvedTitle == item.Domain) {
+				resolvedTitle = t
+			}
+			if !isRelevantToClaim(resolvedTitle+" "+articleText, keywords) {
 				continue
 			}
 
@@ -261,9 +432,9 @@ func VerifyClaimsOnline(
 			for _, s := range rawSents {
 				trimmed := strings.TrimSpace(s)
 				words := strings.Fields(trimmed)
-				if len(words) >= 6 && len(words) <= 45 && sentenceMatchesAspect(trimmed, keywords, isFeeClaim) {
+				if len(words) >= 6 && len(words) <= 45 && !isBoilerplateSentence(trimmed) && sentenceMatchesAspect(trimmed, keywords, isFeeClaim || isFreeClaim) {
 					sentences = append(sentences, trimmed)
-					if len(sentences) >= 14 {
+					if len(sentences) >= 16 {
 						break
 					}
 				}
@@ -272,23 +443,26 @@ func VerifyClaimsOnline(
 				for _, s := range rawSents {
 					trimmed := strings.TrimSpace(s)
 					words := strings.Fields(trimmed)
-					if len(words) >= 6 && len(words) <= 45 {
+					if len(words) >= 6 && len(words) <= 45 && !isBoilerplateSentence(trimmed) {
 						sentences = append(sentences, trimmed)
-						if len(sentences) >= 8 {
+						if len(sentences) >= 10 {
 							break
 						}
 					}
 				}
 			}
-			if item.Snippet != "" && len(sentences) < 14 {
+			if item.Snippet != "" && len(sentences) < 16 {
 				sentences = append(sentences, item.Snippet)
 			}
 
 			topStance := "Neutral"
 			topScore := 0.0
 			topSent := item.Snippet
+			if topSent == "" && len(sentences) > 0 {
+				topSent = sentences[0]
+			}
 
-			if isFeeClaim && !freePolicyRegex.MatchString(claim) && len(keywords) > 0 {
+			if isFeeClaim && !isFreeClaim && len(keywords) > 0 {
 				for _, sent := range sentences {
 					if freePolicyRegex.MatchString(sent) && strings.Contains(strings.ToLower(sent), strings.ToLower(keywords[0])) {
 						topStance = "Contradiction"
@@ -297,11 +471,21 @@ func VerifyClaimsOnline(
 						break
 					}
 				}
+			} else if isFreeClaim && len(keywords) > 0 {
+				for _, sent := range sentences {
+					if freePolicyRegex.MatchString(sent) && strings.Contains(strings.ToLower(sent), strings.ToLower(keywords[0])) {
+						topStance = "Entailment"
+						topScore = 0.90
+						topSent = sent
+						break
+					}
+				}
 			}
 
 			if topStance == "Neutral" && ml != nil && len(sentences) > 0 {
-				pairs := make([]worker.NLIPair, len(sentences))
-				for sIdx, sent := range sentences {
+				selectedSents := rankPassagesBySemantics(claim, sentences, ml, 4)
+				pairs := make([]worker.NLIPair, len(selectedSents))
+				for sIdx, sent := range selectedSents {
 					pairs[sIdx] = worker.NLIPair{Premise: sent, Hypothesis: claim}
 				}
 				if nliResults, err := ml.ScoreNLI(pairs); err == nil {
@@ -309,15 +493,15 @@ func VerifyClaimsOnline(
 						if res.Stance == "Neutral" || res.Score < 0.65 || res.Score <= topScore {
 							continue
 						}
-						if isBoilerplateSentence(sentences[rIdx]) {
+						if isBoilerplateSentence(selectedSents[rIdx]) {
 							continue
 						}
-						if res.Stance == "Entailment" && isFeeClaim && !feeClaimRegex.MatchString(sentences[rIdx]) {
+						if res.Stance == "Entailment" && isFeeClaim && !isFreeClaim && !feeClaimRegex.MatchString(selectedSents[rIdx]) {
 							continue
 						}
 						topStance = res.Stance
 						topScore = res.Score
-						topSent = sentences[rIdx]
+						topSent = selectedSents[rIdx]
 					}
 				}
 			}
@@ -326,34 +510,53 @@ func VerifyClaimsOnline(
 			if displayScore == 0 {
 				displayScore = 0.5
 			}
-			evidences = append(evidences, models.SourceEvidence{
-				Title:  item.Title,
+			candEvidence := models.SourceEvidence{
+				Title:  resolvedTitle,
 				Domain: item.Domain,
 				URL:    item.URL,
 				Stance: topStance,
 				Score:  round4(displayScore),
-			})
+			}
+			if prev, exists := evidenceByURL[item.URL]; !exists || candEvidence.Score > prev.Score {
+				evidenceByURL[item.URL] = candEvidence
+			}
 
-			if (topStance == "Contradiction" || topStance == "Entailment") && topScore > bestScore {
-				bestScore = topScore
-				bestSentence = topSent
-				if topStance == "Contradiction" {
-					overallStatus = "Contradicted"
-				} else {
-					overallStatus = "Verified"
-				}
+			if topStance == "Contradiction" && topScore > bestContraScore {
+				bestContraScore = topScore
+				bestContraSentence = topSent
+			} else if topStance == "Entailment" && topScore > bestEntailScore {
+				bestEntailScore = topScore
+				bestEntailSentence = topSent
 			}
 		}
+	}
+
+	overallStatus := "Unverified"
+	bestSentence := ""
+	if bestContraScore >= 0.65 {
+		overallStatus = "Contradicted"
+		bestSentence = bestContraSentence
+	} else if bestEntailScore >= 0.65 {
+		overallStatus = "Verified"
+		bestSentence = bestEntailSentence
 	}
 
 	if bestSentence == "" {
 		bestSentence = "Belum ditemukan sumber berita kredibel yang secara langsung mengonfirmasi maupun membantah klaim ini."
 	}
+
+	evidences := make([]models.SourceEvidence, 0, len(evidenceByURL))
+	for _, ev := range evidenceByURL {
+		evidences = append(evidences, ev)
+	}
+	sort.SliceStable(evidences, func(i, j int) bool {
+		if evidences[i].Score != evidences[j].Score {
+			return evidences[i].Score > evidences[j].Score
+		}
+		return evidences[i].URL < evidences[j].URL
+	})
 	if len(evidences) > 4 {
 		evidences = evidences[:4]
-	}
-	if evidences == nil {
-		evidences = []models.SourceEvidence{}
 	}
 	return overallStatus, bestSentence, evidences
 }
@@ -379,8 +582,8 @@ func isHostReachable(rawURL string) bool {
 	return true
 }
 
-func querySearchEngine(ctx context.Context, client *http.Client, searxngURL, claim string, keywords []string, maxURLs int) []searchCandidate {
-	queries := buildSearchQueries(claim)
+func querySearchEngine(ctx context.Context, client *http.Client, searxngURL, claim string, profile ContextProfile, keywords []string, maxURLs int) []searchCandidate {
+	queries := buildSearchQueries(claim, profile)
 
 	if searxngURL != "" && isHostReachable(searxngURL) {
 		for _, q := range queries {
@@ -776,50 +979,59 @@ func searchGoogleNewsRSS(ctx context.Context, client *http.Client, query string,
 	return results
 }
 
-func scrapeArticle(ctx context.Context, client *http.Client, cand searchCandidate) string {
+func scrapeArticleWithTitle(ctx context.Context, client *http.Client, cand searchCandidate) (string, string) {
 	if strings.Contains(cand.URL, "news.google.com") {
-		return cand.Snippet
+		return cand.Snippet, cand.Title
 	}
 	reqCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, cand.URL, nil)
 	if err != nil {
-		return cand.Snippet
+		return cand.Snippet, cand.Title
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return cand.Snippet
+		return cand.Snippet, cand.Title
 	}
 	defer resp.Body.Close()
 
+	pageTitle := cand.Title
 	if resp.StatusCode == http.StatusOK {
 		bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
 		if err == nil {
-			noScript := scriptStyleRe.ReplaceAllString(string(bodyBytes), " ")
-			pMatches := paragraphRegex.FindAllStringSubmatch(noScript, -1)
-			var paragraphs []string
-			for _, m := range pMatches {
-				if len(m) < 2 {
-					continue
-				}
-				pText := strings.Join(strings.Fields(html.UnescapeString(htmlTagRegex.ReplaceAllString(m[1], " "))), " ")
-				if len(strings.Fields(pText)) >= 6 {
-					paragraphs = append(paragraphs, pText)
+			rawHTML := string(bodyBytes)
+			if tm := titleTagRegex.FindStringSubmatch(rawHTML); len(tm) >= 2 {
+				cleanTitle := strings.Join(strings.Fields(html.UnescapeString(htmlTagRegex.ReplaceAllString(tm[1], " "))), " ")
+				if cleanTitle != "" {
+					pageTitle = cleanTitle
 				}
 			}
-			joined := strings.Join(paragraphs, " ")
-			if len(joined) > 120 {
+
+			noScript := scriptStyleRe.ReplaceAllString(rawHTML, " ")
+			matches := blockTextRegex.FindAllStringSubmatch(noScript, -1)
+			var blocks []string
+			for _, m := range matches {
+				if len(m) < 3 {
+					continue
+				}
+				bText := strings.Join(strings.Fields(html.UnescapeString(htmlTagRegex.ReplaceAllString(m[2], " "))), " ")
+				if len(strings.Fields(bText)) >= 5 {
+					blocks = append(blocks, bText)
+				}
+			}
+			joined := strings.Join(blocks, ". ")
+			if len(joined) > 80 {
 				if len(joined) > 3500 {
 					joined = joined[:3500]
 				}
-				return joined
+				return joined, pageTitle
 			}
 		}
 	}
-	return cand.Snippet
+	return cand.Snippet, pageTitle
 }
 
 func extractHost(raw string) string {

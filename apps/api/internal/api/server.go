@@ -221,11 +221,14 @@ func (s *Server) runPipeline(
 
 	emit("ingestion", "Mengekstrak teks mentah, URL, dan komponen media...")
 	var combinedTexts []string
+	var segments []analyzer.TextSegment
 	var collectedURLs []string
 	var cacheKeys []string
 
 	if strings.TrimSpace(text) != "" {
-		combinedTexts = append(combinedTexts, strings.TrimSpace(text))
+		trimmed := strings.TrimSpace(text)
+		combinedTexts = append(combinedTexts, trimmed)
+		segments = append(segments, analyzer.TextSegment{Source: "user_text", Text: trimmed})
 		collectedURLs = append(collectedURLs, analyzer.ExtractURLs(text)...)
 		cacheKeys = append(cacheKeys, cache.ComputeTextHash(text))
 	}
@@ -266,13 +269,19 @@ func (s *Server) runPipeline(
 	if hasMedia && s.worker != nil {
 		if mediaRes, err := s.worker.ExtractMedia(pdfBytes, imgBytes, imgExt, vidBytes, vidExt); err == nil {
 			if strings.TrimSpace(mediaRes.PDFText) != "" {
-				combinedTexts = append(combinedTexts, strings.TrimSpace(mediaRes.PDFText))
+				trimmed := strings.TrimSpace(mediaRes.PDFText)
+				combinedTexts = append(combinedTexts, trimmed)
+				segments = append(segments, analyzer.TextSegment{Source: "pdf_text", Text: trimmed})
 			}
 			if strings.TrimSpace(mediaRes.OCRText) != "" {
-				combinedTexts = append(combinedTexts, strings.TrimSpace(mediaRes.OCRText))
+				trimmed := strings.TrimSpace(mediaRes.OCRText)
+				combinedTexts = append(combinedTexts, trimmed)
+				segments = append(segments, analyzer.TextSegment{Source: "ocr_text", Text: trimmed})
 			}
 			if strings.TrimSpace(mediaRes.TranscriptText) != "" {
-				combinedTexts = append(combinedTexts, strings.TrimSpace(mediaRes.TranscriptText))
+				trimmed := strings.TrimSpace(mediaRes.TranscriptText)
+				combinedTexts = append(combinedTexts, trimmed)
+				segments = append(segments, analyzer.TextSegment{Source: "transcript_text", Text: trimmed})
 			}
 			collectedURLs = append(collectedURLs, mediaRes.PDFURLs...)
 			qrURLs = analyzer.UniqueStrings(mediaRes.QRURLs)
@@ -290,7 +299,7 @@ func (s *Server) runPipeline(
 
 	fullRawText := strings.TrimSpace(strings.Join(combinedTexts, "\n"))
 
-	emit("parallel_detection", "Menjalankan deteksi AI, phishing, dan struktur bahasa...")
+	emit("parallel_detection", "Menjalankan deteksi AI, phishing, dan pengelompokan konteks...")
 	textAIProb := 0.0
 	phishingProb := analyzer.ScoreLexicalPhishing(fullRawText, collectedURLs)
 
@@ -308,7 +317,8 @@ func (s *Server) runPipeline(
 		aiProb = imgAIProb
 	}
 
-	claims, linguisticAnomaly := analyzer.ExtractCheckworthyClaims(fullRawText, 3)
+	claims, linguisticAnomaly, contextProfile := analyzer.ExtractCheckworthyClaimsFromSegments(segments, text, 3, s.worker)
+	phishingProb = analyzer.ApplyContextToPhishing(phishingProb, contextProfile, collectedURLs)
 
 	var factStatus, keyFinding string
 	var sources []models.SourceEvidence
@@ -322,6 +332,8 @@ func (s *Server) runPipeline(
 		factStatus, keyFinding, sources = analyzer.VerifyClaimsOnline(
 			ctx,
 			claims,
+			contextProfile,
+			collectedURLs,
 			s.cfg.SearXNGURL,
 			s.cfg.MaxSearchURLs,
 			s.cfg.ScrapeTimeoutSeconds,
@@ -349,28 +361,30 @@ func (s *Server) runPipeline(
 		sources,
 		collectedURLs,
 		qrURLs,
+		contextProfile,
 	)
 
 	latencySec := analyzerRound2(time.Since(startTime).Seconds())
 
 	response := models.AnalysisResponse{
-		RequestID:       requestID,
-		Cached:          false,
-		Verdict:         verdict,
-		VerdictCategory: verdictCategory,
-		PositiveScore:   posScore,
-		NegativeScore:   negScore,
-		LatencySec:      latencySec,
-		ContentHash:     shortHash,
-		ShortCircuit:    shortCircuit,
-		IsGrayZone:      isGrayZone,
-		Signals:         signals,
-		Pathways:        pathways,
-		SummaryCard:     summaryCard,
-		GrayZoneSteps:   grayZoneSteps,
-		SafeActionHint:  safeActionHint,
-		ExtractedURLs:   collectedURLs,
-		QRURLs:          qrURLs,
+		RequestID:        requestID,
+		Cached:           false,
+		Verdict:          verdict,
+		VerdictCategory:  verdictCategory,
+		ContextArchetype: contextProfile.Archetype,
+		PositiveScore:    posScore,
+		NegativeScore:    negScore,
+		LatencySec:       latencySec,
+		ContentHash:      shortHash,
+		ShortCircuit:     shortCircuit,
+		IsGrayZone:       isGrayZone,
+		Signals:          signals,
+		Pathways:         pathways,
+		SummaryCard:      summaryCard,
+		GrayZoneSteps:    grayZoneSteps,
+		SafeActionHint:   safeActionHint,
+		ExtractedURLs:    collectedURLs,
+		QRURLs:           qrURLs,
 	}
 
 	if compositeKey != "" {

@@ -61,18 +61,20 @@ async def detect_ai_text(text: str) -> float:
     words = text.split()
     chunks = [" ".join(words[i : i + 250]) for i in range(0, len(words), 200)] or [text]
     probs: List[float] = []
+    valid_names = {inp.name for inp in session.get_inputs()}
 
     for chunk in chunks[:8]:
         enc = tokenizer.encode(chunk)
         ids = enc.ids[:512]
         mask = [1] * len(ids)
+        input_ids = np.array([ids], dtype=np.int64)
         inputs = {
-            "input_ids": np.array([ids], dtype=np.int64),
+            "input_ids": input_ids,
             "attention_mask": np.array([mask], dtype=np.int64),
         }
-        valid_names = {inp.name for inp in session.get_inputs()}
-        filtered_inputs = {k: v for k, v in inputs.items() if k in valid_names}
-        logits = session.run(None, filtered_inputs)[0]
+        if "token_type_ids" in valid_names:
+            inputs["token_type_ids"] = np.zeros_like(input_ids)
+        logits = session.run(None, inputs)[0]
         probs.append(_extract_ai_score(logits))
 
     return round(float(np.mean(probs)), 4)

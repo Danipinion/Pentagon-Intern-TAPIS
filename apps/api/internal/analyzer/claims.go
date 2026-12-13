@@ -6,14 +6,35 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+
+	"tapis-backend/internal/worker"
 )
+
+type TextSegment struct {
+	Source string
+	Text   string
+}
+
+type ContextProfile struct {
+	Archetype    string
+	Confidence   float64
+	ClusterCount int
+}
+
+type contextAnchor struct {
+	archetype string
+	text      string
+}
 
 var (
 	sensationalRegex  = regexp.MustCompile(`(?i)(viralkan|sebarkan|terbongkar|mengejutkan|rahasia besar|konspirasi|waspada|bahaya mematikan|100% terbukti|jangan diam)`)
 	factualRegex      = regexp.MustCompile(`(?i)(\b\d{1,4}([.,]\d+)?%?\b|\b(rp|usd|juta|miliar|triliun|tahun|januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|kementerian|pemerintah|who|bpom|komdigi|polri|bank|ktp|ikd|bpjs|biaya|tarif|gratis|pajak|subsidi|bansos)\b)`)
 	policyTopicRegex  = regexp.MustCompile(`(?i)\b(ktp|ikd|e-ktp|dukcapil|biaya|tarif|gratis|subsidi|bansos|pajak|vaksin|kemensos|komdigi|bpom|ojk|pln|kip)\b`)
 	threatBoilerRegex = regexp.MustCompile(`(?i)(dinonaktifkan|diblokir|24 jam|segera mendaftar|segera hubungi|klik link|tautan berikut)`)
+	userWrapperRegex  = regexp.MustCompile(`(?i)^(cek|tolong cek|verifikasi|uji ulang|benarkah|apakah benar|ini hoaks|bantu cek)\b`)
 	sentenceSplitRe   = regexp.MustCompile(`[.!?]+\s+`)
+	lineSplitRe       = regexp.MustCompile(`\r?\n+`)
+	bulletPrefixRe    = regexp.MustCompile(`^(\d+[.)]|[-*•])\s+`)
 
 	ocrFixPairs = [][2]string{
 		{"KTPDIGITAL", "KTP digital"},
@@ -26,6 +47,16 @@ var (
 	}
 	ocrRpGlueRe          = regexp.MustCompile(`(?i)\bRP(\d)`)
 	ocrLetterDigitGlueRe = regexp.MustCompile(`([A-Za-z]{3,})(\d{2,4})\b`)
+
+	indonesianContextAnchors = []contextAnchor{
+		{archetype: "phishing_lure", text: "Segera verifikasi akun perbankan atau rekening akan diblokir permanen dalam 24 jam melalui tautan."},
+		{archetype: "phishing_lure", text: "Pindai kode QR atau unduh file aplikasi APK untuk aktivasi ulang layanan nasabah."},
+		{archetype: "gov_policy_hoax", text: "Pemerintah mewajibkan warga membayar biaya administrasi aktivasi KTP digital atau pendaftaran bansos."},
+		{archetype: "gov_policy_hoax", text: "Pengumuman resmi pencairan bantuan dana tunai subsidi pemerintah untuk seluruh pemegang NIK."},
+		{archetype: "prize_scam", text: "Selamat Anda terpilih sebagai pemenang hadiah undian uang tunai jutaan rupiah segera hubungi nomor resmi."},
+		{archetype: "health_rumor", text: "Peringatan bahaya mematikan makanan obat atau vaksin tertentu yang dirahasiakan dan harus segera disebarkan."},
+		{archetype: "official_info", text: "Pengumuman resmi jadwal pendaftaran seleksi atau layanan publik melalui portal resmi pemerintah."},
+	}
 )
 
 func normalizeOCRText(text string) string {
@@ -66,32 +97,229 @@ func ComputeLinguisticAnomaly(text string) float64 {
 	return round4(math.Min(score, 1.0))
 }
 
-func ExtractCheckworthyClaims(text string, maxClaims int) ([]string, float64) {
-	anomaly := ComputeLinguisticAnomaly(text)
-	normalized := normalizeOCRText(text)
-	cleanText := strings.Join(strings.Fields(normalized), " ")
-	if cleanText == "" {
-		return []string{}, 0.0
+func cosineSimilarity(a, b []float64) float64 {
+	if len(a) == 0 || len(a) != len(b) {
+		return 0.0
+	}
+	var dot float64
+	for i := range a {
+		dot += a[i] * b[i]
+	}
+	return dot
+}
+
+func isShortBannerLine(line string) bool {
+	words := strings.Fields(line)
+	if len(words) == 0 || len(words) > 6 {
+		return false
+	}
+	hasAlpha := false
+	for _, r := range line {
+		if unicode.IsLetter(r) {
+			hasAlpha = true
+			if !unicode.IsUpper(r) {
+				return false
+			}
+		}
+	}
+	return hasAlpha
+}
+
+func mergeWrappedLines(lines []string) []string {
+	var blocks []string
+	var current string
+
+	flush := func() {
+		if strings.TrimSpace(current) != "" {
+			blocks = append(blocks, strings.TrimSpace(current))
+			current = ""
+		}
 	}
 
-	rawParts := sentenceSplitRe.Split(cleanText, -1)
-	var candidates []string
-	for _, part := range rawParts {
-		s := strings.TrimSpace(part)
-		if len(strings.Fields(s)) >= 5 {
-			candidates = append(candidates, s)
+	for _, raw := range lines {
+		line := strings.Join(strings.Fields(raw), " ")
+		if line == "" {
+			flush()
+			continue
+		}
+		if current == "" {
+			current = line
+			if strings.HasSuffix(line, ".") || strings.HasSuffix(line, "!") || strings.HasSuffix(line, "?") || isShortBannerLine(line) {
+				flush()
+			}
+			continue
+		}
+
+		if bulletPrefixRe.MatchString(line) || isShortBannerLine(line) {
+			flush()
+			current = line
+			if isShortBannerLine(line) {
+				flush()
+			}
+			continue
+		}
+
+		current += " " + line
+		if strings.HasSuffix(line, ".") || strings.HasSuffix(line, "!") || strings.HasSuffix(line, "?") {
+			flush()
+		}
+	}
+	flush()
+	return blocks
+}
+
+func splitSegmentUnits(seg TextSegment) []string {
+	normalized := normalizeOCRText(seg.Text)
+	lines := lineSplitRe.Split(normalized, -1)
+	if seg.Source == "ocr_text" {
+		lines = mergeWrappedLines(lines)
+	}
+	var units []string
+	for _, line := range lines {
+		cleanedLine := strings.Join(strings.Fields(line), " ")
+		if cleanedLine == "" {
+			continue
+		}
+		parts := sentenceSplitRe.Split(cleanedLine, -1)
+		for _, part := range parts {
+			s := strings.TrimSpace(part)
+			if len(strings.Fields(s)) >= 4 {
+				units = append(units, s)
+			}
+		}
+	}
+	return units
+}
+
+func ExtractCheckworthyClaims(text string, maxClaims int) ([]string, float64) {
+	claims, anomaly, _ := ExtractCheckworthyClaimsFromSegments(
+		[]TextSegment{{Source: "raw_text", Text: text}},
+		"",
+		maxClaims,
+		nil,
+	)
+	return claims, anomaly
+}
+
+func ExtractCheckworthyClaimsFromSegments(
+	segments []TextSegment,
+	userPrompt string,
+	maxClaims int,
+	ml *worker.MLWorker,
+) ([]string, float64, ContextProfile) {
+	var allRaw []string
+	hasMediaText := false
+	for _, seg := range segments {
+		if strings.TrimSpace(seg.Text) != "" {
+			allRaw = append(allRaw, strings.TrimSpace(seg.Text))
+			if seg.Source == "pdf_text" || seg.Source == "ocr_text" || seg.Source == "transcript_text" {
+				hasMediaText = true
+			}
+		}
+	}
+	joinedForAnomaly := strings.Join(allRaw, "\n")
+	anomaly := ComputeLinguisticAnomaly(joinedForAnomaly)
+	if strings.TrimSpace(joinedForAnomaly) == "" {
+		return []string{}, 0.0, ContextProfile{Archetype: "general", ClusterCount: 0}
+	}
+
+	var candidates []TextSegment
+	for _, seg := range segments {
+		if hasMediaText && seg.Source == "user_text" {
+			trimmed := strings.TrimSpace(seg.Text)
+			if len(strings.Fields(trimmed)) <= 10 || userWrapperRegex.MatchString(trimmed) {
+				continue
+			}
+		}
+		for _, unit := range splitSegmentUnits(seg) {
+			candidates = append(candidates, TextSegment{Source: seg.Source, Text: unit})
 		}
 	}
 
 	if len(candidates) == 0 {
-		if len(strings.Fields(cleanText)) >= 4 {
-			limit := len(cleanText)
-			if limit > 240 {
-				limit = 240
+		for _, seg := range segments {
+			for _, unit := range splitSegmentUnits(seg) {
+				candidates = append(candidates, TextSegment{Source: seg.Source, Text: unit})
 			}
-			return []string{cleanText[:limit]}, anomaly
 		}
-		return []string{}, anomaly
+	}
+
+	if len(candidates) == 0 {
+		fallback := strings.Join(strings.Fields(normalizeOCRText(joinedForAnomaly)), " ")
+		if len(strings.Fields(fallback)) >= 4 {
+			if len(fallback) > 240 {
+				fallback = fallback[:240]
+			}
+			return []string{fallback}, anomaly, ContextProfile{Archetype: "general", ClusterCount: 1}
+		}
+		return []string{}, anomaly, ContextProfile{Archetype: "general", ClusterCount: 0}
+	}
+
+	profile := ContextProfile{Archetype: "general", ClusterCount: len(candidates)}
+	groupedTexts := make([]string, len(candidates))
+	for i, c := range candidates {
+		groupedTexts[i] = c.Text
+	}
+
+	if ml != nil && len(candidates) > 0 {
+		batchTexts := make([]string, 0, len(candidates)+len(indonesianContextAnchors))
+		for _, c := range candidates {
+			batchTexts = append(batchTexts, c.Text)
+		}
+		for _, anc := range indonesianContextAnchors {
+			batchTexts = append(batchTexts, anc.text)
+		}
+
+		if vecs, err := ml.EmbedTexts(batchTexts, false); err == nil && len(vecs) == len(batchTexts) {
+			sentVecs := vecs[:len(candidates)]
+			anchorVecs := vecs[len(candidates):]
+
+			bestArch := "general"
+			bestSim := 0.0
+			for _, sv := range sentVecs {
+				for aIdx, av := range anchorVecs {
+					sim := cosineSimilarity(sv, av)
+					if sim > bestSim {
+						bestSim = sim
+						bestArch = indonesianContextAnchors[aIdx].archetype
+					}
+				}
+			}
+			if bestSim >= 0.71 {
+				profile.Archetype = bestArch
+				profile.Confidence = round4(bestSim)
+			}
+
+			if len(candidates) > 1 {
+				used := make([]bool, len(candidates))
+				var clusters []string
+				for i := 0; i < len(candidates); i++ {
+					if used[i] {
+						continue
+					}
+					used[i] = true
+					group := []string{candidates[i].Text}
+					for j := i + 1; j < len(candidates); j++ {
+						if used[j] || candidates[i].Source != candidates[j].Source {
+							continue
+						}
+						if cosineSimilarity(sentVecs[i], sentVecs[j]) >= 0.80 {
+							used[j] = true
+							group = append(group, candidates[j].Text)
+						}
+					}
+					merged := strings.Join(group, ". ")
+					if len(merged) > 360 {
+						merged = merged[:360]
+					}
+					clusters = append(clusters, merged)
+				}
+				if len(clusters) > 0 {
+					groupedTexts = clusters
+					profile.ClusterCount = len(clusters)
+				}
+			}
+		}
 	}
 
 	type scored struct {
@@ -100,8 +328,8 @@ func ExtractCheckworthyClaims(text string, maxClaims int) ([]string, float64) {
 		length   int
 		sent     string
 	}
-	items := make([]scored, 0, len(candidates))
-	for _, c := range candidates {
+	items := make([]scored, 0, len(groupedTexts))
+	for _, c := range groupedTexts {
 		markers := len(factualRegex.FindAllString(c, -1))
 		topicHits := len(policyTopicRegex.FindAllString(c, -1))
 		threatHits := len(threatBoilerRegex.FindAllString(c, -1))
@@ -136,5 +364,5 @@ func ExtractCheckworthyClaims(text string, maxClaims int) ([]string, float64) {
 	if len(selected) == 0 && len(items) > 0 {
 		selected = append(selected, items[0].sent)
 	}
-	return selected, anomaly
+	return selected, anomaly, profile
 }

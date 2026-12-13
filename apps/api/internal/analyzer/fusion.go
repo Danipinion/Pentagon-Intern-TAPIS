@@ -17,6 +17,7 @@ func FuseVerdict(
 	sources []models.SourceEvidence,
 	extractedURLs []string,
 	qrURLs []string,
+	profile ContextProfile,
 ) (
 	string,
 	string,
@@ -110,6 +111,10 @@ func FuseVerdict(
 		detail := fmt.Sprintf("Terdeteksi %d tautan dan pola manipulasi urgensi atau rekayasa sosial berisiko tinggi.", len(extractedURLs))
 		if len(qrURLs) > 0 {
 			detail = fmt.Sprintf("Terdeteksi QR Code berbahaya (%s) serta pola urgensi social engineering.", qrURLs[0])
+		} else if profile.Archetype == "prize_scam" {
+			detail = "Konteks pesan menyerupai modus penipuan undian atau hadiah uang tunai berisiko tinggi."
+		} else if profile.Archetype == "phishing_lure" && len(extractedURLs) == 0 {
+			detail = "Konteks pesan menggunakan jebakan urgensi aktivasi atau pemblokiran akun untuk memancing korban."
 		}
 		pathwayB = models.PathwayDetail{
 			BadgeLabel:       fmt.Sprintf("Bahaya Kritis (%d%%)", phishPct),

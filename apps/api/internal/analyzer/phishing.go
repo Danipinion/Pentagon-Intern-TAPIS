@@ -119,6 +119,32 @@ func ScoreLexicalPhishing(text string, urls []string) float64 {
 	return round4(math.Min(combined, 1.0))
 }
 
+func ApplyContextToPhishing(baseProb float64, profile ContextProfile, urls []string) float64 {
+	prob := baseProb
+	urlRisk := ScoreURLsRisk(urls)
+
+	switch profile.Archetype {
+	case "phishing_lure", "prize_scam":
+		if profile.Confidence >= 0.78 && len(urls) > 0 {
+			if prob < 0.86 {
+				prob = 0.86
+			}
+		} else if profile.Confidence >= 0.75 {
+			if prob < 0.72 {
+				prob = 0.72
+			}
+		} else if profile.Confidence >= 0.71 {
+			prob = math.Min(prob+0.15, 0.82)
+		}
+	case "official_info":
+		if profile.Confidence >= 0.74 && urlRisk <= 0.15 && prob > 0.30 {
+			prob = 0.30
+		}
+	}
+
+	return round4(math.Min(math.Max(prob, 0.0), 1.0))
+}
+
 func round4(v float64) float64 {
 	return math.Round(v*10000) / 10000
 }
