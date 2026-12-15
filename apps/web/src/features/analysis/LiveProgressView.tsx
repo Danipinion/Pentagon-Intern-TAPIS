@@ -46,8 +46,8 @@ export function LiveProgressView({
           </div>
 
           <p className="mt-3 text-sm leading-relaxed text-[#525866]">
-            Server verifikasi tidak merespons atau perangkat sedang offline.
-            Data input Anda tetap aman tersimpan di Staging Area.
+            Server sedang tidak merespons atau perangkat sedang offline. Bahan
+            yang Anda masukkan tetap aman tersimpan.
           </p>
 
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">

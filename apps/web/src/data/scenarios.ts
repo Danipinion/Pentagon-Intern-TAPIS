@@ -44,8 +44,8 @@ export const SCENARIO_PRESETS: ScenarioPreset[] = [
   },
   {
     id: "qr-short-circuit",
-    label: "Short-Circuit QR Phishing",
-    description: "Memicu pemutusan cepat Jalur B (< 0.5 dtk)",
+    label: "QR Penipuan Bank",
+    description: "Tautan penipuan langsung diblokir cepat",
     payload: {
       text: "PERHATIAN NASABAH: Rekening Anda dibekukan sementara. Pindai QR pada lampiran atau buka https://login-hadiah-bank.top untuk aktivasi ulang dalam 2 jam.",
       url: "https://login-hadiah-bank.top",
@@ -95,7 +95,7 @@ export const SCENARIO_PRESETS: ScenarioPreset[] = [
   },
   {
     id: "gray-zone",
-    label: "Zona Abu-Abu (48% / 52%)",
+    label: "Perlu Dicek Lagi (48% / 52%)",
     description: "Skor imbang yang memerlukan cek mandiri",
     payload: {
       text: "Potongan video antrean panjang di kantor pos disebut akibat pencairan program baru bulan ini tanpa pengumuman daring.",
@@ -121,7 +121,7 @@ export const SCENARIO_PRESETS: ScenarioPreset[] = [
   {
     id: "valid-official",
     label: "Informasi Resmi Valid (95%)",
-    description: "Tautan resmi pemerintah terkonfirmasi NLI",
+    description: "Tautan resmi pemerintah terkonfirmasi berita",
     payload: {
       text: "Jadwal resmi penyaluran KIP Kuliah semester genap 2026 diumumkan melalui portal Kemendikbud.",
       url: "https://kip-kuliah.kemdikbud.go.id",
@@ -169,7 +169,7 @@ export const SEED_HISTORY_RECORDS: AnalysisResult[] = [
       badgeLabel: "Indikasi AI: 74% (Tinggi)",
       detail:
         "Teks menyerupai struktur generatif LLM; metadata kamera C2PA tidak ditemukan pada gambar.",
-      summaryMiniLabel: "Sintetik AI",
+      summaryMiniLabel: "Buatan AI",
       summaryMiniValue: "74% Tinggi",
     },
     pathwayB: {
@@ -180,7 +180,7 @@ export const SEED_HISTORY_RECORDS: AnalysisResult[] = [
       summaryMiniValue: "Kritis (96%)",
     },
     pathwayC: {
-      badgeLabel: "Membantah Klaim (Contradiction)",
+      badgeLabel: "Bertentangan dengan Berita",
       verbatimQuote:
         '"Kementerian Sosial menegaskan tidak pernah menyalurkan bantuan tunai melalui tautan pendaftaran tidak resmi di pesan berantai WhatsApp."',
       sources: [
@@ -230,7 +230,7 @@ export const SEED_HISTORY_RECORDS: AnalysisResult[] = [
       badgeLabel: "Indikasi AI: 18% (Rendah)",
       detail:
         "Dokumen disunting manual; metadata pembuat PDF menunjukkan editor pihak ketiga tidak resmi.",
-      summaryMiniLabel: "Sintetik AI",
+      summaryMiniLabel: "Buatan AI",
       summaryMiniValue: "18% Rendah",
     },
     pathwayB: {
@@ -241,7 +241,7 @@ export const SEED_HISTORY_RECORDS: AnalysisResult[] = [
       summaryMiniValue: "Sedang (58%)",
     },
     pathwayC: {
-      badgeLabel: "Membantah Klaim (Contradiction)",
+      badgeLabel: "Bertentangan dengan Berita",
       verbatimQuote:
         '"Surat edaran perubahan tarif transaksi bulanan tersebut tidak benar; struktur biaya resmi hanya diumumkan lewat kanal resmi perbankan."',
       sources: [
@@ -292,7 +292,7 @@ export const SEED_HISTORY_RECORDS: AnalysisResult[] = [
       badgeLabel: "Indikasi AI: 78% (Tinggi)",
       detail:
         "Artefak sinkronisasi bibir terdeteksi pada 6 keyframe (EfficientNet-B0) dan pola kloning suara TTS (AASIST).",
-      summaryMiniLabel: "Sintetik AI",
+      summaryMiniLabel: "Buatan AI",
       summaryMiniValue: "78% Tinggi",
     },
     pathwayB: {
@@ -303,7 +303,7 @@ export const SEED_HISTORY_RECORDS: AnalysisResult[] = [
       summaryMiniValue: "Rendah (22%)",
     },
     pathwayC: {
-      badgeLabel: "Membantah Klaim (Contradiction)",
+      badgeLabel: "Bertentangan dengan Berita",
       verbatimQuote:
         '"Rekaman video tersebut merupakan hasil manipulasi audio-visual dari wawancara lama tahun 2023 yang tidak berkaitan dengan pembagian subsidi."',
       sources: [
@@ -349,7 +349,7 @@ export const SEED_HISTORY_RECORDS: AnalysisResult[] = [
       badgeLabel: "Indikasi AI: 6% (Alami)",
       detail:
         "Struktur penulisan konsisten dengan siaran pers institusi pendidikan dan bebas pola sintetik.",
-      summaryMiniLabel: "Sintetik AI",
+      summaryMiniLabel: "Buatan AI",
       summaryMiniValue: "6% Alami",
     },
     pathwayB: {
@@ -360,7 +360,7 @@ export const SEED_HISTORY_RECORDS: AnalysisResult[] = [
       summaryMiniValue: "Aman (2%)",
     },
     pathwayC: {
-      badgeLabel: "Mendukung Klaim (Entailment)",
+      badgeLabel: "Selaras dengan Berita",
       verbatimQuote:
         '"Pencairan bantuan biaya hidup dan biaya pendidikan KIP Kuliah semester genap dilakukan bertahap sesuai kalender akademik resmi."',
       sources: [
@@ -403,10 +403,10 @@ export const SEED_HISTORY_RECORDS: AnalysisResult[] = [
       primaryMetaLabel: "login-hadiah-bank.top",
     },
     pathwayA: {
-      badgeLabel: "Dilewati (Short-Circuit)",
+      badgeLabel: "Dihentikan Cepat",
       detail:
-        "Jalur A (AI Sintetik) dilewati karena risiko phishing kritis sudah terdeteksi di bawah 0.5 detik.",
-      summaryMiniLabel: "Sintetik AI",
+        "Pengecekan AI dilewati karena tautan penipuan berbahaya sudah terdeteksi cepat.",
+      summaryMiniLabel: "Buatan AI",
       summaryMiniValue: "Dilewati",
       skipped: true,
     },
@@ -418,14 +418,14 @@ export const SEED_HISTORY_RECORDS: AnalysisResult[] = [
       summaryMiniValue: "Kritis (98%)",
     },
     pathwayC: {
-      badgeLabel: "Dilewati (Short-Circuit < 0.5s)",
+      badgeLabel: "Dihentikan Cepat",
       detail:
-        "Scraping web dihentikan lebih awal demi mencegah akses tautan phishing dan menghemat sumber daya perangkat.",
+        "Pemeriksaan situs dihentikan otomatis untuk melindungi Anda dari tautan berbahaya.",
       verbatimQuote:
         '"Tindakan aman: Jangan klik tautan, jangan unduh APK, dan jangan pernah membagikan kode OTP."',
       sources: [],
-      summaryMiniLabel: "Uji Fakta",
-      summaryMiniValue: "Short-Circuit",
+      summaryMiniLabel: "Cek Berita",
+      summaryMiniValue: "Dihentikan Cepat",
       skipped: true,
     },
     claimSnippet:
@@ -463,7 +463,7 @@ export const SEED_HISTORY_RECORDS: AnalysisResult[] = [
       badgeLabel: "Indikasi AI: 15% (Rendah)",
       detail:
         "Video tidak menunjukkan artefak generasi AI, namun metadata tanggal pengambilan tidak utuh.",
-      summaryMiniLabel: "Sintetik AI",
+      summaryMiniLabel: "Buatan AI",
       summaryMiniValue: "15% Rendah",
     },
     pathwayB: {
@@ -515,9 +515,9 @@ export const SEED_HISTORY_RECORDS: AnalysisResult[] = [
       primaryMetaLabel: "rekrutmen-resmi-bumn.site",
     },
     pathwayA: {
-      badgeLabel: "Dilewati (Short-Circuit)",
-      detail: "Jalur A dilewati karena indikasi social engineering kritis.",
-      summaryMiniLabel: "Sintetik AI",
+      badgeLabel: "Dihentikan Cepat",
+      detail: "Pengecekan AI dilewati karena terdeteksi penipuan berbahaya.",
+      summaryMiniLabel: "Buatan AI",
       summaryMiniValue: "Dilewati",
       skipped: true,
     },
@@ -529,14 +529,14 @@ export const SEED_HISTORY_RECORDS: AnalysisResult[] = [
       summaryMiniValue: "Kritis (94%)",
     },
     pathwayC: {
-      badgeLabel: "Dilewati (Short-Circuit < 0.5s)",
+      badgeLabel: "Dihentikan Cepat",
       detail:
-        "Ekstraksi web dihentikan demi melindungi perangkat dari tautan berbahaya.",
+        "Pemeriksaan situs dihentikan demi melindungi perangkat dari tautan berbahaya.",
       verbatimQuote:
         '"Rekrutmen resmi BUMN tidak pernah memungut biaya atau mengirim undangan melalui file APK."',
       sources: [],
-      summaryMiniLabel: "Uji Fakta",
-      summaryMiniValue: "Short-Circuit",
+      summaryMiniLabel: "Cek Berita",
+      summaryMiniValue: "Dihentikan Cepat",
       skipped: true,
     },
     claimSnippet:
@@ -573,7 +573,7 @@ export const SEED_HISTORY_RECORDS: AnalysisResult[] = [
     pathwayA: {
       badgeLabel: "Indikasi AI: 9% (Alami)",
       detail: "Poster berisi jadwal pemeliharaan konsisten dengan rilis resmi.",
-      summaryMiniLabel: "Sintetik AI",
+      summaryMiniLabel: "Buatan AI",
       summaryMiniValue: "9% Alami",
     },
     pathwayB: {
@@ -583,7 +583,7 @@ export const SEED_HISTORY_RECORDS: AnalysisResult[] = [
       summaryMiniValue: "Aman (4%)",
     },
     pathwayC: {
-      badgeLabel: "Mendukung Klaim (Entailment)",
+      badgeLabel: "Selaras dengan Berita",
       verbatimQuote:
         '"Jadwal pemeliharaan gardu distribusi tercantum dalam pengumuman resmi layanan pelanggan."',
       sources: [

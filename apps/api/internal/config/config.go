@@ -39,7 +39,7 @@ func Load() Config {
 	pyBin := envOrDefault("PYTHON_BIN", detectPythonBin(aiDir))
 	modelsDir := envOrDefault("MODELS_DIR", detectModelsDir(aiDir))
 
-	rawOrigins := envOrDefault("CORS_ORIGINS", "*")
+	rawOrigins := envOrDefault("CORS_ORIGINS", "https://tapis.danipinion.my.id,http://tapis.danipinion.my.id,http://localhost:3000,http://localhost:5173")
 	var origins []string
 	for _, item := range strings.Split(rawOrigins, ",") {
 		trimmed := strings.TrimSpace(item)

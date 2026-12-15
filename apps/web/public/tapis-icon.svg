@@ -1,8 +1,47 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="14" fill="#D91E24" />
-  <path
-    d="M14 17H50L37.01 32.02V43.02L26.99 48.02V32.02L14 17Z"
-    fill="#FFFFFF"
-  />
-  <circle cx="32" cy="24.5" r="3.5" fill="#D91E24" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="150 150 700 700" width="100%" height="100%">
+  <defs>
+    <linearGradient id="shieldMainGrad" x1="15%" y1="50%" x2="85%" y2="50%">
+      <stop offset="0%" stop-color="#e31937" />
+      <stop offset="100%" stop-color="#ec3333" />
+    </linearGradient>
+    <linearGradient id="shieldInnerGrad" x1="20%" y1="20%" x2="80%" y2="80%">
+      <stop offset="0%" stop-color="#9e1123" />
+      <stop offset="50%" stop-color="#c41a2b" />
+      <stop offset="100%" stop-color="#a81523" />
+    </linearGradient>
+    <linearGradient id="waveGrad" x1="15%" y1="40%" x2="85%" y2="60%">
+      <stop offset="0%" stop-color="#e51c39" />
+      <stop offset="100%" stop-color="#ee3838" />
+    </linearGradient>
+    <linearGradient id="checkGrad" x1="40%" y1="70%" x2="85%" y2="30%">
+      <stop offset="0%" stop-color="#e21938" />
+      <stop offset="100%" stop-color="#ee3636" />
+    </linearGradient>
+    <mask id="shieldCutouts">
+      <rect x="0" y="0" width="1000" height="1000" fill="white" />
+      <path d="M 178 368 C 285 340, 385 370, 500 448 C 615 526, 710 558, 795 538" fill="none" stroke="black" stroke-width="46" stroke-linecap="butt" />
+      <path d="M 196 442 C 295 422, 385 450, 488 518 C 585 582, 665 606, 755 590" fill="none" stroke="black" stroke-width="44" stroke-linecap="butt" />
+      <path d="M 218 518 C 315 522, 395 492, 488 438 C 585 382, 675 358, 770 368" fill="none" stroke="black" stroke-width="46" stroke-linecap="butt" />
+      <path d="M 244 590 C 335 588, 415 562, 505 510 C 575 470, 635 446, 695 440" fill="none" stroke="black" stroke-width="44" stroke-linecap="butt" />
+      <path d="M 412 586 L 500 674 L 786 388 L 832 434 L 500 766 L 366 632 Z" fill="black" />
+    </mask>
+    <mask id="waveCutouts">
+      <rect x="0" y="0" width="1000" height="1000" fill="white" />
+      <path d="M 412 586 L 500 674 L 786 388 L 832 434 L 500 766 L 366 632 Z" fill="black" />
+    </mask>
+  </defs>
+
+  <g mask="url(#shieldCutouts)">
+    <path d="M 500 176 C 415 245, 325 268, 229 268 L 229 452 C 229 635, 355 758, 500 826 C 645 758, 771 635, 771 452 L 771 268 C 675 268, 585 245, 500 176 Z M 500 228 C 578 286, 658 308, 728 310 L 728 452 C 728 606, 622 712, 500 772 C 378 712, 272 606, 272 452 L 272 310 C 342 308, 422 286, 500 228 Z" fill="url(#shieldMainGrad)" />
+    <path d="M 500 206 C 582 268, 666 290, 746 292 L 746 452 C 746 618, 632 732, 500 796 C 368 732, 254 618, 254 452 L 254 292 C 334 290, 418 268, 500 206 Z M 500 228 C 422 286, 342 308, 272 310 L 272 452 C 272 606, 378 712, 500 772 C 622 712, 728 606, 728 452 L 728 310 C 658 308, 578 286, 500 228 Z" fill="url(#shieldInnerGrad)" />
+  </g>
+
+  <g mask="url(#waveCutouts)">
+    <path d="M 182 368 C 285 340, 385 370, 500 448 C 572 497, 636 528, 696 539" fill="none" stroke="url(#waveGrad)" stroke-width="25" stroke-linecap="butt" />
+    <path d="M 199 442 C 295 422, 385 450, 488 518 C 550 559, 606 584, 662 591" fill="none" stroke="url(#waveGrad)" stroke-width="24" stroke-linecap="butt" />
+    <path d="M 220 518 C 315 522, 395 492, 488 438 C 585 382, 675 358, 764 368" fill="none" stroke="url(#waveGrad)" stroke-width="25" stroke-linecap="butt" />
+    <path d="M 246 590 C 335 588, 415 562, 505 510 C 562 477, 612 455, 662 444" fill="none" stroke="url(#waveGrad)" stroke-width="24" stroke-linecap="butt" />
+  </g>
+
+  <path d="M 412 604 L 500 692 L 786 406 L 814 434 L 500 748 L 384 632 Z" fill="url(#checkGrad)" />
 </svg>

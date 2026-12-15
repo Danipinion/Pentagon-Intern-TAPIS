@@ -132,8 +132,8 @@ func FuseVerdict(
 	} else {
 		pathwayB = models.PathwayDetail{
 			BadgeLabel:       fmt.Sprintf("Aman (%d%%)", phishPct),
-			Detail:           "Tidak ditemukan domain mencurigakan, QR berbahaya, maupun jebakan kredensial.",
-			SummaryMiniLabel: "Phishing",
+			Detail:           "Tidak ditemukan tautan mencurigakan, kode QR berbahaya, maupun jebakan pencurian data.",
+			SummaryMiniLabel: "Keamanan Tautan",
 			SummaryMiniValue: fmt.Sprintf("Aman (%d%%)", phishPct),
 		}
 	}
@@ -141,32 +141,32 @@ func FuseVerdict(
 	var pathwayC models.PathwayDetail
 	if shortCircuit {
 		pathwayC = models.PathwayDetail{
-			BadgeLabel:       "Dilewati (Short-Circuit)",
-			Detail:           "Scraping web dihentikan lebih awal demi mencegah akses tautan phishing berbahaya.",
-			SummaryMiniLabel: "Uji Fakta",
-			SummaryMiniValue: "Short-Circuit",
+			BadgeLabel:       "Dihentikan Cepat",
+			Detail:           "Pemeriksaan situs dihentikan otomatis untuk melindungi Anda dari tautan berbahaya.",
+			SummaryMiniLabel: "Cek Berita",
+			SummaryMiniValue: "Dihentikan Cepat",
 			Skipped:          true,
 		}
 	} else if factStatus == "Contradicted" {
 		pathwayC = models.PathwayDetail{
-			BadgeLabel:       "Membantah Klaim (Contradiction)",
+			BadgeLabel:       "Bertentangan dengan Berita",
 			Detail:           keyFinding,
-			SummaryMiniLabel: "Uji Fakta",
+			SummaryMiniLabel: "Cek Berita",
 			SummaryMiniValue: "Terbantah",
 		}
 	} else if factStatus == "Verified" {
 		pathwayC = models.PathwayDetail{
-			BadgeLabel:       "Mendukung Klaim (Entailment)",
+			BadgeLabel:       "Selaras dengan Berita",
 			Detail:           keyFinding,
-			SummaryMiniLabel: "Uji Fakta",
+			SummaryMiniLabel: "Cek Berita",
 			SummaryMiniValue: "Terkonfirmasi",
 		}
 	} else {
 		pathwayC = models.PathwayDetail{
 			BadgeLabel:       "Belum Cukup Bukti",
 			Detail:           keyFinding,
-			SummaryMiniLabel: "Uji Fakta",
-			SummaryMiniValue: "Ambigu",
+			SummaryMiniLabel: "Cek Berita",
+			SummaryMiniValue: "Perlu Dicek",
 		}
 	}
 

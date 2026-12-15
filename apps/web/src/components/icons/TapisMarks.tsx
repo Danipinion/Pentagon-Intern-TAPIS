@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { motion } from "framer-motion";
 
 interface TapisLogoProps {
@@ -6,26 +7,133 @@ interface TapisLogoProps {
 }
 
 export function TapisLogo({ variant = "red", size = 22 }: TapisLogoProps) {
-  const outerColor = variant === "red" ? "#D91E24" : "#FFFFFF";
-  const innerColor = variant === "red" ? "#FFFFFF" : "#D91E24";
+  const uid = useId().replace(/:/g, "");
+  const shieldMainId = `shieldMain-${uid}`;
+  const shieldInnerId = `shieldInner-${uid}`;
+  const waveId = `wave-${uid}`;
+  const checkId = `check-${uid}`;
+  const shieldMaskId = `shieldCutouts-${uid}`;
+  const waveMaskId = `waveCutouts-${uid}`;
+
+  const isWhite = variant === "white";
 
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 22 22"
+      viewBox="150 150 700 700"
       fill="none"
       aria-hidden="true"
       className="shrink-0"
     >
+      <defs>
+        <linearGradient id={shieldMainId} x1="15%" y1="50%" x2="85%" y2="50%">
+          <stop offset="0%" stopColor={isWhite ? "#FFFFFF" : "#e31937"} />
+          <stop offset="100%" stopColor={isWhite ? "#FFFFFF" : "#ec3333"} />
+        </linearGradient>
+        <linearGradient id={shieldInnerId} x1="20%" y1="20%" x2="80%" y2="80%">
+          <stop offset="0%" stopColor={isWhite ? "#FFFFFF" : "#9e1123"} />
+          <stop offset="50%" stopColor={isWhite ? "#F1F3F6" : "#c41a2b"} />
+          <stop offset="100%" stopColor={isWhite ? "#FFFFFF" : "#a81523"} />
+        </linearGradient>
+        <linearGradient id={waveId} x1="15%" y1="40%" x2="85%" y2="60%">
+          <stop offset="0%" stopColor={isWhite ? "#FFFFFF" : "#e51c39"} />
+          <stop offset="100%" stopColor={isWhite ? "#FFFFFF" : "#ee3838"} />
+        </linearGradient>
+        <linearGradient id={checkId} x1="40%" y1="70%" x2="85%" y2="30%">
+          <stop offset="0%" stopColor={isWhite ? "#FFFFFF" : "#e21938"} />
+          <stop offset="100%" stopColor={isWhite ? "#FFFFFF" : "#ee3636"} />
+        </linearGradient>
+        <mask id={shieldMaskId}>
+          <rect x="0" y="0" width="1000" height="1000" fill="white" />
+          <path
+            d="M 178 368 C 285 340, 385 370, 500 448 C 615 526, 710 558, 795 538"
+            fill="none"
+            stroke="black"
+            strokeWidth="46"
+            strokeLinecap="butt"
+          />
+          <path
+            d="M 196 442 C 295 422, 385 450, 488 518 C 585 582, 665 606, 755 590"
+            fill="none"
+            stroke="black"
+            strokeWidth="44"
+            strokeLinecap="butt"
+          />
+          <path
+            d="M 218 518 C 315 522, 395 492, 488 438 C 585 382, 675 358, 770 368"
+            fill="none"
+            stroke="black"
+            strokeWidth="46"
+            strokeLinecap="butt"
+          />
+          <path
+            d="M 244 590 C 335 588, 415 562, 505 510 C 575 470, 635 446, 695 440"
+            fill="none"
+            stroke="black"
+            strokeWidth="44"
+            strokeLinecap="butt"
+          />
+          <path
+            d="M 412 586 L 500 674 L 786 388 L 832 434 L 500 766 L 366 632 Z"
+            fill="black"
+          />
+        </mask>
+        <mask id={waveMaskId}>
+          <rect x="0" y="0" width="1000" height="1000" fill="white" />
+          <path
+            d="M 412 586 L 500 674 L 786 388 L 832 434 L 500 766 L 366 632 Z"
+            fill="black"
+          />
+        </mask>
+      </defs>
+
+      <g mask={`url(#${shieldMaskId})`}>
+        <path
+          d="M 500 176 C 415 245, 325 268, 229 268 L 229 452 C 229 635, 355 758, 500 826 C 645 758, 771 635, 771 452 L 771 268 C 675 268, 585 245, 500 176 Z M 500 228 C 578 286, 658 308, 728 310 L 728 452 C 728 606, 622 712, 500 772 C 378 712, 272 606, 272 452 L 272 310 C 342 308, 422 286, 500 228 Z"
+          fill={`url(#${shieldMainId})`}
+        />
+        <path
+          d="M 500 206 C 582 268, 666 290, 746 292 L 746 452 C 746 618, 632 732, 500 796 C 368 732, 254 618, 254 452 L 254 292 C 334 290, 418 268, 500 206 Z M 500 228 C 422 286, 342 308, 272 310 L 272 452 C 272 606, 378 712, 500 772 C 622 712, 728 606, 728 452 L 728 310 C 658 308, 578 286, 500 228 Z"
+          fill={`url(#${shieldInnerId})`}
+        />
+      </g>
+
+      <g mask={`url(#${waveMaskId})`}>
+        <path
+          d="M 182 368 C 285 340, 385 370, 500 448 C 572 497, 636 528, 696 539"
+          fill="none"
+          stroke={`url(#${waveId})`}
+          strokeWidth="25"
+          strokeLinecap="butt"
+        />
+        <path
+          d="M 199 442 C 295 422, 385 450, 488 518 C 550 559, 606 584, 662 591"
+          fill="none"
+          stroke={`url(#${waveId})`}
+          strokeWidth="24"
+          strokeLinecap="butt"
+        />
+        <path
+          d="M 220 518 C 315 522, 395 492, 488 438 C 585 382, 675 358, 764 368"
+          fill="none"
+          stroke={`url(#${waveId})`}
+          strokeWidth="25"
+          strokeLinecap="butt"
+        />
+        <path
+          d="M 246 590 C 335 588, 415 562, 505 510 C 562 477, 612 455, 662 444"
+          fill="none"
+          stroke={`url(#${waveId})`}
+          strokeWidth="24"
+          strokeLinecap="butt"
+        />
+      </g>
+
       <path
-        d="M2.75 4.58H19.25L13.29 11.46V16.5L8.71 18.79V11.46L2.75 4.58Z"
-        fill={outerColor}
-        stroke={outerColor}
-        strokeWidth="1"
-        strokeLinejoin="round"
+        d="M 412 604 L 500 692 L 786 406 L 814 434 L 500 748 L 384 632 Z"
+        fill={`url(#${checkId})`}
       />
-      <circle cx="11" cy="8.25" r="1.6" fill={innerColor} />
     </svg>
   );
 }
@@ -160,11 +268,17 @@ export function ShareGuideSvg() {
           stroke="#6EE7B7"
         />
         <rect x="40" y="100" width="104" height="126" rx="12" fill="#F1F3F6" />
-        <circle cx="92" cy="148" r="22" fill="#D91E24" />
-        <path
-          d="M84 142H100L94 150V158L90 160V150L84 142Z"
-          fill="#FFFFFF"
-        />
+        <circle cx="92" cy="148" r="24" fill="#FFFFFF" stroke="#E2E6ED" />
+        <g transform="translate(72 128) scale(0.04)">
+          <path
+            d="M 500 176 C 415 245, 325 268, 229 268 L 229 452 C 229 635, 355 758, 500 826 C 645 758, 771 635, 771 452 L 771 268 C 675 268, 585 245, 500 176 Z M 500 228 C 578 286, 658 308, 728 310 L 728 452 C 728 606, 622 712, 500 772 C 378 712, 272 606, 272 452 L 272 310 C 342 308, 422 286, 500 228 Z"
+            fill="#D91E24"
+          />
+          <path
+            d="M 412 604 L 500 692 L 786 406 L 814 434 L 500 748 L 384 632 Z"
+            fill="#D91E24"
+          />
+        </g>
       </motion.g>
 
       <motion.g

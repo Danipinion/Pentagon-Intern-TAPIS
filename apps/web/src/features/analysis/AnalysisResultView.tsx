@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   ArrowUpRight,
-  Bot,
   ClipboardCheck,
   Clock,
   Copy,
@@ -10,9 +9,6 @@ import {
   ImageDown,
   PlusCircle,
   Share2,
-  ShieldAlert,
-  ShieldCheck,
-  TriangleAlert,
   Zap,
 } from "lucide-react";
 import type { AnalysisResult } from "../../types/tapis";
@@ -133,25 +129,26 @@ export function AnalysisResultView({
         exit={{ opacity: 0, y: -8 }}
         className="mx-auto max-w-[760px] space-y-5"
       >
-        <section className="space-y-4 rounded-2xl border border-[#FCD34D] bg-[#FFFFFF] p-6">
+        <QuickActionHeader label="Hasil Analisis" onResetToInput={onResetToInput} />
+
+        <section className="space-y-4 rounded-lg border border-[#FCD34D] bg-[#FFFFFF] p-6">
           <VerdictPill verdict="ambigu" label={result.verdictPillLabel} />
           <ScoreRatioBar
             validPercent={result.validPercent}
             riskPercent={result.riskPercent}
-            leftLabel="Valid"
-            rightLabel="Ambigu"
+            leftLabel="Aman"
+            rightLabel="Perlu Dicek"
             isGrayZone
           />
           <p className="text-sm leading-relaxed text-[#0F1115]">
-            Skor validitas dan indikasi manipulasi berada di zona abu-abu. Bukti
-            web belum cukup kuat untuk membantah maupun mengonfirmasi klaim
-            sepenuhnya.
+            Belum ada cukup bukti yang kuat untuk memastikan kebenaran informasi
+            ini. Sebaiknya periksa kembali sumber aslinya sebelum menyebarkan.
           </p>
         </section>
 
-        <section className="space-y-3 rounded-2xl border border-[#FCD34D] bg-[#FFFBEB] p-6">
+        <section className="space-y-3 rounded-lg border border-[#FCD34D] bg-[#FFFBEB] p-6">
           <h2 className="font-display text-base font-bold text-[#92400E]">
-            3 Langkah Verifikasi Mandiri Sebelum Membagikan
+            3 Langkah Cek Mandiri Sebelum Membagikan
           </h2>
           <ol className="space-y-2 text-sm leading-relaxed text-[#0F1115]">
             {(result.grayZoneSteps ?? []).map((step) => (
@@ -163,89 +160,80 @@ export function AnalysisResultView({
         <button
           type="button"
           onClick={onAddContextAndRetry}
-          className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[#717784] bg-[#FFFFFF] px-5 text-sm font-semibold text-[#0F1115] hover:bg-[#F7F8FA]"
+          className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-md border border-[#717784] bg-[#FFFFFF] px-5 text-sm font-bold text-[#0F1115] hover:bg-[#F7F8FA]"
         >
           <PlusCircle size={18} aria-hidden="true" />
-          <span>Tambah Konteks Pendukung &amp; Uji Ulang</span>
+          <span>Tambah Keterangan &amp; Cek Ulang</span>
         </button>
       </motion.div>
     );
   }
 
-  // Short-Circuit Critical Phishing State (Screen 05) when risk >= 95% and Pathway C skipped
+  // Tampilan Peringatan Cepat untuk Tautan Berbahaya
   if (result.shortCircuit && result.pathwayC.skipped) {
     return (
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -8 }}
-        className="mx-auto max-w-[760px] space-y-4"
+        className="mx-auto max-w-[760px] space-y-5"
       >
-        <div className="flex items-center gap-2.5 rounded-xl border border-[#F87171] bg-[#FEE2E2] px-4 py-3 text-xs font-bold tracking-wide text-[#991B1B]">
+        <QuickActionHeader label="Hasil Analisis" onResetToInput={onResetToInput} />
+
+        <div className="flex items-center gap-2.5 rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3 text-xs font-bold text-[#991B1B]">
           <Zap size={18} aria-hidden="true" className="shrink-0" />
           <span>
-            SHORT-CIRCUIT PHISHING AKTIF · DIPUTUS DALAM {result.latencySec}s
-            TANPA SCRAPING WEB
+            Peringatan Bahaya: Tautan penipuan terdeteksi cepat sehingga situs
+            tidak dibuka demi keamanan Anda.
           </span>
         </div>
 
-        <section className="space-y-4 rounded-2xl border border-[#D91E24] bg-[#FFFFFF] p-6">
+        <section className="space-y-4 rounded-lg border border-[#D91E24] bg-[#FFFFFF] p-6">
           <VerdictPill verdict="phishing" label={result.verdictPillLabel} />
 
           <ScoreRatioBar
             validPercent={result.validPercent}
             riskPercent={result.riskPercent}
             leftLabel="Aman"
-            rightLabel="Bahaya Phishing"
+            rightLabel="Berisiko"
           />
 
-          <p className="text-sm font-medium leading-relaxed text-[#0F1115]">
+          <p className="rounded-md bg-[#F7F8FA] px-4 py-3 text-sm leading-relaxed font-medium text-[#0F1115]">
             {result.safeActionHint ||
-              "Tindakan Aman: Jangan klik tautan, jangan unduh APK, dan jangan pernah membagikan kode OTP."}
+              "Tindakan Aman: Jangan klik tautan, jangan unduh file, dan jangan pernah membagikan kode rahasia (OTP)."}
           </p>
 
           <button
             type="button"
             disabled={exporting}
             onClick={handleShare}
-            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#D91E24] px-5 text-sm font-semibold text-[#FFFFFF] hover:bg-[#B5171C]"
+            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-md bg-[#D91E24] px-5 text-sm font-bold text-[#FFFFFF] transition-colors hover:bg-[#B5171C]"
           >
             <Share2 size={18} aria-hidden="true" />
-            <span>Bagikan Peringatan Bahaya ke Grup WA</span>
+            <span>Bagikan Peringatan ke Grup WA</span>
           </button>
         </section>
 
-        <section className="rounded-2xl border border-[#FCA5A5] bg-[#FFFFFF] p-5">
-          <h2 className="font-display text-sm font-bold text-[#991B1B]">
-            Jalur B · Phishing &amp; QR Code (Pemicu Short-Circuit)
+        <section className="rounded-lg border border-[#E2E6ED] bg-[#FFFFFF] p-5">
+          <h2 className="font-display text-base font-bold text-[#991B1B]">
+            Kenapa Dianggap Berbahaya?
           </h2>
           <p className="mt-1.5 text-sm leading-relaxed text-[#0F1115]">
             {result.pathwayB.detail}
           </p>
-        </section>
-
-        <section className="rounded-2xl border border-[#E2E6ED] bg-[#F7F8FA] p-5">
-          <h2 className="font-display text-sm font-semibold text-[#525866]">
-            Jalur A (AI Sintetik) &amp; Jalur C (Scraping Web) · Dilewati
-            (Short-Circuit &lt; 0.5s)
-          </h2>
-          <p className="mt-1 text-xs leading-relaxed text-[#525866]">
-            Pemrosesan dihentikan lebih awal demi mencegah akses tautan phishing
-            dan menghemat sumber daya perangkat.
+          <p className="mt-2 text-xs leading-relaxed text-[#525866]">
+            Pengecekan berita dilewati otomatis agar perangkat Anda tidak
+            mengakses tautan mencurigakan.
           </p>
         </section>
 
-        {/* Keep SummaryCard mounted offscreen or collapsible for PNG export */}
+        {/* Keep SummaryCard mounted offscreen for PNG export */}
         <div className="sr-only" aria-hidden="true">
           <SummaryCard ref={cardRef} result={result} staticRender />
         </div>
       </motion.div>
     );
   }
-
-  // Standard 01C 12-Col Split (7 + 5)
-  const verdictCardBorder =
-    result.verdict === "valid" ? "border-[#6EE7B7]" : "border-[#FCA5A5]";
 
   return (
     <motion.div
@@ -291,16 +279,15 @@ export function AnalysisResultView({
         </button>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left Col: 7 cols */}
+      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+        {/* Left Col: Ringkasan Mudah Dipahami (6 cols) */}
         <div
-          className={`space-y-4 lg:col-span-7 ${
+          className={`space-y-6 lg:col-span-6 ${
             mobileTab === "card" ? "hidden lg:block" : "block"
           }`}
         >
-          <section
-            className={`space-y-4 rounded-2xl border bg-[#FFFFFF] p-5 sm:p-6 ${verdictCardBorder}`}
-          >
+          {/* Kesimpulan Utama */}
+          <section className="space-y-4 border-b border-[#E2E6ED] pb-6">
             <VerdictPill
               verdict={result.verdict}
               label={result.verdictPillLabel}
@@ -310,105 +297,71 @@ export function AnalysisResultView({
               validPercent={result.validPercent}
               riskPercent={result.riskPercent}
             />
-          </section>
 
-          {/* Kartu Jalur A */}
-          <section className="space-y-2.5 rounded-2xl border border-[#E2E6ED] bg-[#FFFFFF] p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-base font-bold text-[#0F1115]">
-                Jalur A · Deteksi AI &amp; Forensik Media
-              </h2>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#C4B5FD] bg-[#F5F3FF] px-3 py-1 text-xs font-semibold text-[#6D28D9]">
-                <Bot size={14} aria-hidden="true" />
-                <span>{result.pathwayA.badgeLabel}</span>
-              </span>
-            </div>
-            <p className="text-sm leading-relaxed text-[#0F1115]">
-              {result.pathwayA.detail}
-            </p>
-          </section>
-
-          {/* Kartu Jalur B */}
-          <section className="space-y-2.5 rounded-2xl border border-[#E2E6ED] bg-[#FFFFFF] p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-base font-bold text-[#0F1115]">
-                Jalur B · Keamanan Tautan &amp; Phishing
-              </h2>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
-                  result.verdict === "valid"
-                    ? "border-[#6EE7B7] bg-[#ECFDF5] text-[#065F46]"
-                    : "border-[#F87171] bg-[#FEE2E2] text-[#991B1B]"
-                }`}
-              >
-                {result.verdict === "valid" ? (
-                  <ShieldCheck size={14} aria-hidden="true" />
-                ) : (
-                  <TriangleAlert size={14} aria-hidden="true" />
-                )}
-                <span>{result.pathwayB.badgeLabel}</span>
-              </span>
-            </div>
-            <p className="text-sm leading-relaxed text-[#0F1115]">
-              {result.pathwayB.detail}
-            </p>
-          </section>
-
-          {/* Kartu Jalur C */}
-          <section className="space-y-3 rounded-2xl border border-[#E2E6ED] bg-[#FFFFFF] p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-base font-bold text-[#0F1115]">
-                Jalur C · Uji Fakta &amp; Bukti Sumber (NLI)
-              </h2>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
-                  result.verdict === "valid"
-                    ? "border-[#6EE7B7] bg-[#ECFDF5] text-[#065F46]"
-                    : "border-[#FCA5A5] bg-[#FEF2F2] text-[#B91C1C]"
-                }`}
-              >
-                {result.verdict === "valid" ? (
-                  <ShieldCheck size={14} aria-hidden="true" />
-                ) : (
-                  <ShieldAlert size={14} aria-hidden="true" />
-                )}
-                <span>{result.pathwayC.badgeLabel}</span>
-              </span>
-            </div>
-
-            <div
-              className={`rounded-lg border-l-4 bg-[#F7F8FA] p-3.5 ${
-                result.verdict === "valid"
-                  ? "border-[#065F46]"
-                  : "border-[#D91E24]"
-              }`}
-            >
-              <p
-                className={`text-[11px] font-bold tracking-wide ${
-                  result.verdict === "valid"
-                    ? "text-[#065F46]"
-                    : "text-[#B91C1C]"
-                }`}
-              >
-                KUTIPAN BUKTI VERBATIM (NLI CROSS-ENCODER)
+            {result.safeActionHint && (
+              <p className="rounded-md border border-[#E2E6ED] bg-[#FFFFFF] px-4 py-3 text-sm leading-relaxed font-medium text-[#0F1115]">
+                {result.safeActionHint}
               </p>
-              <blockquote className="mt-1.5 text-sm leading-relaxed text-[#0F1115]">
-                {result.pathwayC.verbatimQuote}
-              </blockquote>
-            </div>
+            )}
+          </section>
 
-            {result.pathwayC.sources.length > 0 && (
-              <div className="space-y-2">
-                {result.pathwayC.sources.map((src) => (
+          {/* 3 Status Singkat (Tanpa Teks Panjang) */}
+          <section className="space-y-3 border-b border-[#E2E6ED] pb-6">
+            <h2 className="font-display text-base font-bold text-[#0F1115]">
+              Ringkasan Pemeriksaan
+            </h2>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <div className="rounded-md border border-[#E2E6ED] bg-[#FFFFFF] p-3">
+                <p className="text-xs text-[#525866]">Cek Berita</p>
+                <p
+                  className={`mt-1 text-sm font-bold ${
+                    result.verdict === "valid" ||
+                    result.pathwayC.summaryMiniValue === "Terkonfirmasi"
+                      ? "text-[#065F46]"
+                      : "text-[#B91C1C]"
+                  }`}
+                >
+                  {result.pathwayC.summaryMiniValue}
+                </p>
+              </div>
+              <div className="rounded-md border border-[#E2E6ED] bg-[#FFFFFF] p-3">
+                <p className="text-xs text-[#525866]">Keamanan Tautan</p>
+                <p
+                  className={`mt-1 text-sm font-bold ${
+                    result.pathwayB.summaryMiniValue.startsWith("Aman")
+                      ? "text-[#065F46]"
+                      : "text-[#B91C1C]"
+                  }`}
+                >
+                  {result.pathwayB.summaryMiniValue}
+                </p>
+              </div>
+              <div className="rounded-md border border-[#E2E6ED] bg-[#FFFFFF] p-3">
+                <p className="text-xs text-[#525866]">Indikasi AI</p>
+                <p className="mt-1 text-sm font-bold text-[#0F1115]">
+                  {result.pathwayA.summaryMiniValue}
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* Sumber Berita Rujukan */}
+          {result.pathwayC.sources.length > 0 && (
+            <section className="space-y-2.5">
+              <h2 className="font-display text-base font-bold text-[#0F1115]">
+                Sumber Berita Terkait
+              </h2>
+              <div className="divide-y divide-[#E2E6ED] rounded-md border border-[#E2E6ED] bg-[#FFFFFF]">
+                {result.pathwayC.sources.slice(0, 3).map((src) => (
                   <a
                     key={`${src.domain}-${src.title}`}
                     href={src.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex min-h-[44px] items-center justify-between gap-3 rounded-lg border border-[#E2E6ED] bg-[#FFFFFF] px-3.5 py-2 text-xs font-medium text-[#0F1115] transition-colors hover:border-[#717784] hover:bg-[#F7F8FA]"
+                    className="flex min-h-[44px] items-center justify-between gap-3 px-4 py-2.5 text-sm font-medium text-[#0F1115] transition-colors hover:bg-[#F7F8FA]"
                   >
-                    <span>
-                      <strong className="font-semibold">{src.domain}</strong> ·{" "}
+                    <span className="line-clamp-1">
+                      <strong className="font-bold">{src.domain}</strong> ·{" "}
                       {src.title}
                     </span>
                     <ArrowUpRight
@@ -419,90 +372,88 @@ export function AnalysisResultView({
                   </a>
                 ))}
               </div>
-            )}
-          </section>
+            </section>
+          )}
 
           {/* Mobile Sticky Share CTA when on Report Tab */}
           <div className="lg:hidden">
             <button
               type="button"
               onClick={() => setMobileTab("card")}
-              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#D91E24] px-5 text-sm font-semibold text-[#FFFFFF] hover:bg-[#B5171C]"
+              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-md bg-[#D91E24] px-5 text-sm font-bold text-[#FFFFFF] hover:bg-[#B5171C]"
             >
               <Share2 size={18} aria-hidden="true" />
-              <span>Bagikan Kartu Klarifikasi PNG</span>
+              <span>Lihat Kartu Siap Bagikan</span>
             </button>
           </div>
         </div>
 
-        {/* Right Col: 5 cols */}
+        {/* Right Col: Kartu Siap Sebar (6 cols) */}
         <div
-          className={`lg:col-span-5 ${
+          className={`space-y-4 lg:col-span-6 ${
             mobileTab === "report" ? "hidden lg:block" : "block"
           }`}
         >
-          <section className="space-y-4 rounded-2xl border border-[#E2E6ED] bg-[#FFFFFF] p-5">
-            <div className="space-y-2">
-              <h2 className="font-display text-lg font-bold text-[#0F1115]">
-                Kartu Klarifikasi Siap Sebar
-              </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-lg font-bold text-[#0F1115]">
+              Kartu Klarifikasi Siap Sebar
+            </h2>
 
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
-                  autoCopied
-                    ? "border-[#6EE7B7] bg-[#ECFDF5] text-[#065F46]"
-                    : "border-[#E2E6ED] bg-[#F7F8FA] text-[#525866]"
-                }`}
-              >
-                {autoCopied ? (
-                  <>
-                    <ClipboardCheck size={14} aria-hidden="true" />
-                    <span>Otomatis Tersalin ke Clipboard</span>
-                  </>
-                ) : (
-                  <>
-                    <Clock size={14} aria-hidden="true" />
-                    <span>Siap Disalin (Gunakan Tombol Salin)</span>
-                  </>
-                )}
-              </span>
-            </div>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold ${
+                autoCopied
+                  ? "bg-[#ECFDF5] text-[#065F46]"
+                  : "bg-[#F1F3F6] text-[#525866]"
+              }`}
+            >
+              {autoCopied ? (
+                <>
+                  <ClipboardCheck size={14} aria-hidden="true" />
+                  <span>Tersalin ke Clipboard</span>
+                </>
+              ) : (
+                <>
+                  <Clock size={14} aria-hidden="true" />
+                  <span>Siap Dibagikan</span>
+                </>
+              )}
+            </span>
+          </div>
 
-            <SummaryCard ref={cardRef} result={result} />
+          <SummaryCard ref={cardRef} result={result} />
 
-            <div className="space-y-2.5">
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={handleShare}
+              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-md bg-[#D91E24] px-4 text-sm font-bold text-[#FFFFFF] transition-colors hover:bg-[#B5171C]"
+            >
+              <Share2 size={18} aria-hidden="true" />
+              <span>Bagikan ke WhatsApp / Sosmed</span>
+            </button>
+
+            <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 disabled={exporting}
-                onClick={handleShare}
-                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#D91E24] px-4 text-sm font-semibold text-[#FFFFFF] hover:bg-[#B5171C]"
+                onClick={handleCopyPng}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-[#717784] bg-[#FFFFFF] px-3 text-sm font-semibold text-[#0F1115] transition-colors hover:bg-[#F7F8FA]"
               >
-                <Share2 size={18} aria-hidden="true" />
-                <span>Bagikan ke WhatsApp / Sosmed</span>
+                <Copy size={15} aria-hidden="true" />
+                <span>Salin Gambar</span>
               </button>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  disabled={exporting}
-                  onClick={handleCopyPng}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] border border-[#717784] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#0F1115] hover:bg-[#F7F8FA]"
-                >
-                  <Copy size={15} aria-hidden="true" />
-                  <span>Salin Gambar</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={exporting}
-                  onClick={handleDownloadPng}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] border border-[#717784] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#0F1115] hover:bg-[#F7F8FA]"
-                >
-                  <ImageDown size={15} aria-hidden="true" />
-                  <span>Unduh PNG</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={handleDownloadPng}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-[#717784] bg-[#FFFFFF] px-3 text-sm font-semibold text-[#0F1115] transition-colors hover:bg-[#F7F8FA]"
+              >
+                <ImageDown size={15} aria-hidden="true" />
+                <span>Unduh PNG</span>
+              </button>
             </div>
-          </section>
+          </div>
         </div>
       </div>
     </motion.div>

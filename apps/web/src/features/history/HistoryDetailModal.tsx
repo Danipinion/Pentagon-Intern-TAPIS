@@ -92,25 +92,24 @@ export function HistoryDetailModal({
             exit={{ y: "100%", opacity: 0.9 }}
             transition={{ type: "spring", stiffness: 360, damping: 34 }}
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[90dvh] w-full overflow-y-auto rounded-t-[20px] border border-[#E2E6ED] bg-[#FFFFFF] px-4 pt-3 pb-6 shadow-2xl md:max-w-[720px] md:rounded-2xl md:p-6"
+            className="max-h-[90dvh] w-full overflow-y-auto rounded-t-lg border border-[#E2E6ED] bg-[#FFFFFF] px-5 pt-4 pb-6 md:max-w-[640px] md:rounded-lg md:p-6"
           >
             {/* Mobile drag handle */}
             <div
-              className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#CBD5E1] md:hidden"
+              className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E2E6ED] md:hidden"
               aria-hidden="true"
             />
 
-            <div className="flex items-start justify-between gap-4">
+            <div className="flex items-start justify-between gap-4 border-b border-[#E2E6ED] pb-4">
               <div className="min-w-0">
                 <h2
                   id="detail-modal-title"
-                  className="font-display text-lg font-bold text-[#0F1115] sm:text-xl"
+                  className="font-display text-xl font-bold text-[#0F1115]"
                 >
-                  Detail Riwayat Analisis · {item.code}
+                  Detail Riwayat
                 </h2>
-                <p className="mt-1 font-mono text-xs text-[#525866]">
-                  {item.timestampLabel} · Latency {item.latencySec}s ·{" "}
-                  {item.sha256Short}
+                <p className="mt-0.5 text-sm text-[#525866]">
+                  {item.timestampLabel}
                 </p>
               </div>
 
@@ -118,22 +117,14 @@ export function HistoryDetailModal({
                 type="button"
                 onClick={onClose}
                 aria-label="Tutup detail riwayat"
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#E2E6ED] bg-[#F7F8FA] text-[#0F1115] hover:bg-[#F1F3F6]"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[#E2E6ED] bg-[#F7F8FA] text-[#0F1115] transition-colors hover:bg-[#F1F3F6]"
               >
                 <X size={18} aria-hidden="true" />
               </button>
             </div>
 
-            {/* Verdict Summary Box */}
-            <div
-              className={`mt-4 space-y-3 rounded-xl border p-4 ${
-                item.verdict === "valid"
-                  ? "border-[#6EE7B7] bg-[#ECFDF5]"
-                  : item.verdict === "ambigu"
-                    ? "border-[#FCD34D] bg-[#FFFBEB]"
-                    : "border-[#FCA5A5] bg-[#FEF2F2]"
-              }`}
-            >
+            {/* Kesimpulan & Persentase */}
+            <div className="space-y-3 border-b border-[#E2E6ED] py-5">
               <VerdictPill
                 verdict={item.verdict}
                 label={item.summaryCardVerdictLabel}
@@ -145,73 +136,104 @@ export function HistoryDetailModal({
                 isGrayZone={item.isGrayZone}
                 compact
               />
+              {item.safeActionHint && (
+                <p className="rounded-md bg-[#F7F8FA] px-3.5 py-2.5 text-sm leading-relaxed font-medium text-[#0F1115]">
+                  {item.safeActionHint}
+                </p>
+              )}
             </div>
 
-            {/* 3 Jalur Ringkas */}
-            <div className="mt-4 space-y-2.5">
-              <div className="rounded-xl border border-[#C4B5FD] bg-[#F5F3FF] p-3.5">
-                <p className="text-xs font-bold text-[#6D28D9]">
-                  Jalur A · {item.pathwayA.badgeLabel}
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-[#0F1115]">
-                  {item.pathwayA.detail}
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-[#F87171] bg-[#FEE2E2] p-3.5">
-                <p className="text-xs font-bold text-[#991B1B]">
-                  Jalur B · {item.pathwayB.badgeLabel}
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-[#0F1115]">
-                  {item.pathwayB.detail}
-                </p>
-              </div>
-            </div>
-
-            {/* Bukti Verbatim & Sumber */}
-            <div className="mt-4 space-y-2.5 rounded-xl border border-[#E2E6ED] bg-[#F7F8FA] p-4">
-              <p className="text-[11px] font-bold tracking-wide text-[#B91C1C]">
-                KUTIPAN BUKTI VERBATIM (NLI)
-              </p>
-              <p className="text-xs leading-relaxed text-[#0F1115]">
-                {item.pathwayC.verbatimQuote}
-              </p>
-              {item.pathwayC.sources.map((src, idx) => (
-                <a
-                  key={`${src.domain}-${src.title}-${idx}`}
-                  href={src.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex min-h-[40px] items-center justify-between gap-2 rounded-lg border border-[#E2E6ED] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#0F1115] hover:border-[#717784]"
+            {/* 3 Status Singkat */}
+            <div className="grid grid-cols-1 gap-2.5 border-b border-[#E2E6ED] py-5 sm:grid-cols-3">
+              <div className="rounded-md border border-[#E2E6ED] bg-[#F7F8FA] p-3">
+                <p className="text-xs text-[#525866]">Cek Berita</p>
+                <p
+                  className={`mt-1 text-sm font-bold ${
+                    item.verdict === "valid" ||
+                    item.pathwayC.summaryMiniValue === "Terkonfirmasi"
+                      ? "text-[#065F46]"
+                      : "text-[#B91C1C]"
+                  }`}
                 >
-                  <span>
-                    {src.domain} · {src.title}
-                  </span>
-                  <ArrowUpRight
-                    size={14}
-                    aria-hidden="true"
-                    className="shrink-0 text-[#525866]"
-                  />
-                </a>
-              ))}
+                  {item.pathwayC.summaryMiniValue}
+                </p>
+              </div>
+              <div className="rounded-md border border-[#E2E6ED] bg-[#F7F8FA] p-3">
+                <p className="text-xs text-[#525866]">Keamanan Tautan</p>
+                <p
+                  className={`mt-1 text-sm font-bold ${
+                    item.pathwayB.summaryMiniValue.startsWith("Aman")
+                      ? "text-[#065F46]"
+                      : "text-[#B91C1C]"
+                  }`}
+                >
+                  {item.pathwayB.summaryMiniValue}
+                </p>
+              </div>
+              <div className="rounded-md border border-[#E2E6ED] bg-[#F7F8FA] p-3">
+                <p className="text-xs text-[#525866]">Indikasi AI</p>
+                <p className="mt-1 text-sm font-bold text-[#0F1115]">
+                  {item.pathwayA.summaryMiniValue}
+                </p>
+              </div>
             </div>
+
+            {/* Ringkasan Berita & Sumber */}
+            {(item.pathwayC.verbatimQuote || item.pathwayC.sources.length > 0) && (
+              <div className="space-y-3 py-5">
+                {item.pathwayC.verbatimQuote && (
+                  <div>
+                    <p className="text-xs font-bold text-[#525866]">
+                      Ringkasan Berita Terkait
+                    </p>
+                    <p className="mt-1 text-sm leading-relaxed text-[#0F1115]">
+                      {item.pathwayC.verbatimQuote}
+                    </p>
+                  </div>
+                )}
+
+                {item.pathwayC.sources.length > 0 && (
+                  <div className="divide-y divide-[#E2E6ED] rounded-md border border-[#E2E6ED] bg-[#FFFFFF]">
+                    {item.pathwayC.sources.slice(0, 3).map((src, idx) => (
+                      <a
+                        key={`${src.domain}-${src.title}-${idx}`}
+                        href={src.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex min-h-[42px] items-center justify-between gap-2 px-3.5 py-2 text-sm font-medium text-[#0F1115] transition-colors hover:bg-[#F7F8FA]"
+                      >
+                        <span className="line-clamp-1">
+                          <strong className="font-bold">{src.domain}</strong> ·{" "}
+                          {src.title}
+                        </span>
+                        <ArrowUpRight
+                          size={15}
+                          aria-hidden="true"
+                          className="shrink-0 text-[#525866]"
+                        />
+                      </a>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Drawer Footer Actions */}
-            <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+            <div className="flex flex-col gap-2.5 border-t border-[#E2E6ED] pt-4 sm:flex-row">
               <button
                 type="button"
                 disabled={busy}
                 onClick={handleDownload}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#717784] bg-[#FFFFFF] px-4 text-xs font-semibold text-[#0F1115] hover:bg-[#F7F8FA] sm:w-[175px]"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-[#717784] bg-[#FFFFFF] px-4 text-sm font-semibold text-[#0F1115] transition-colors hover:bg-[#F7F8FA] sm:w-[175px]"
               >
                 <ImageDown size={16} aria-hidden="true" />
-                <span>Unduh Card PNG</span>
+                <span>Unduh Gambar</span>
               </button>
               <button
                 type="button"
                 disabled={busy}
                 onClick={handleShare}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#D91E24] px-4 text-xs font-semibold text-[#FFFFFF] hover:bg-[#B5171C]"
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-md bg-[#D91E24] px-4 text-sm font-bold text-[#FFFFFF] transition-colors hover:bg-[#B5171C]"
               >
                 <Share2 size={16} aria-hidden="true" />
                 <span>Bagikan ke WhatsApp / Sosmed</span>

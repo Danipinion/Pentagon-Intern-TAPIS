@@ -372,7 +372,7 @@ export function InputStagingView({
                   Deteksi Domain &amp; QR
                 </p>
                 <p className="text-[10px] text-[#D91E24]">
-                  Real-time Forensik
+                  Pemeriksaan Cepat
                 </p>
               </div>
             </motion.div>
@@ -692,7 +692,7 @@ export function InputStagingView({
           <section className="relative z-10 space-y-4 rounded-2xl border border-[#E2E6ED] bg-[#FFFFFF] p-4 shadow-[0_8px_30px_-12px_rgba(15,17,21,0.06)] sm:p-6">
             <div className="flex items-center justify-between gap-3">
               <h2 className="font-display text-base font-bold text-[#0F1115] sm:text-lg">
-                Payload Terdeteksi
+                Bahan Terdeteksi
               </h2>
               <button
                 type="button"

@@ -314,7 +314,7 @@ export default function App() {
         stage3: {
           status: "waiting",
           detail:
-            "Pencarian sumber kredibel via SearXNG & pencocokan kalimat verbatim (mDeBERTa NLI).",
+            "Mencocokkan klaim dengan sumber berita tepercaya.",
         },
       });
 
@@ -375,7 +375,7 @@ export default function App() {
   const handleDeleteHistory = async (id: string) => {
     await deleteHistoryItem(id);
     setHistoryItems((prev) => prev.filter((item) => item.id !== id));
-    showToast("Riwayat analisis dihapus dari IndexedDB.", "info");
+    showToast("Riwayat analisis berhasil dihapus.", "info");
   };
 
   const handleClearAllHistory = async () => {

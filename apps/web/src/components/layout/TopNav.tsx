@@ -40,9 +40,6 @@ export function TopNav({
           <span className="font-display text-lg font-extrabold tracking-tight text-[#0F1115]">
             TAPIS
           </span>
-          <span className="rounded-full bg-[#F1F3F6] px-2.5 py-0.5 text-[11px] font-semibold text-[#525866]">
-            PWA v1.0
-          </span>
         </button>
 
         <nav

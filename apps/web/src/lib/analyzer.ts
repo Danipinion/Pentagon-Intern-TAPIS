@@ -322,7 +322,7 @@ function mapApiResponseToAnalysisResult(
     pathwayA: {
       badgeLabel: api.pathways?.pathway_a?.badge_label ?? "Indikasi AI",
       detail: api.pathways?.pathway_a?.detail ?? "",
-      summaryMiniLabel: api.pathways?.pathway_a?.summary_mini_label ?? "Sintetik AI",
+      summaryMiniLabel: api.pathways?.pathway_a?.summary_mini_label ?? "Buatan AI",
       summaryMiniValue: api.pathways?.pathway_a?.summary_mini_value ?? "-",
       skipped: api.pathways?.pathway_a?.skipped,
     },
