@@ -27,6 +27,7 @@ var (
 		"facebook.com", "instagram.com", "tiktok.com", "x.com", "twitter.com",
 		"youtube.com", "pinterest.com", "linkedin.com", "duckduckgo.com", "bing.com",
 		"support.apple.com", "support.google.com", "support.microsoft.com", "support.mozilla.org",
+		"play.google.com", "apps.apple.com", "wikipedia.org", "babla.co.id", "bab.la", "kbbi.web.id",
 	}
 
 	stopwords = map[string]bool{
@@ -73,6 +74,7 @@ var (
 
 	feeClaimRegex      = regexp.MustCompile(`(?i)\b(biaya|tarif|bayar|membayar|dikenakan|administrasi|rp)\b`)
 	freePolicyRegex    = regexp.MustCompile(`(?i)\b(gratis|tidak dipungut biaya|tidak dikenakan biaya|tanpa biaya|bebas biaya|tidak berbayar|cuma-cuma)\b`)
+	officialScheduleRe = regexp.MustCompile(`(?i)\b(daftar|jadwal|seleksi|pendaftaran|portal|layanan|tiket|pajak|spt|izin|pembukaan|kurikulum|program)\b`)
 	debunkHeadlineRe   = regexp.MustCompile(`(?i)(\[salah\]|\[hoaks\]|\[cek fakta\]|\[disinformasi\]|\[penipuan\]|\[fitnah\]|\[misinformasi\]|\bhoaks\b|\bhoax\b|tidak benar|faktanya|disinformasi|penipuan|keliru|fitnah|bantah|membantah)`)
 	titleTagRegex      = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
 	blockTextRegex     = regexp.MustCompile(`(?is)<(p|h1|h2|h3|h4|li)[^>]*>(.*?)</(p|h1|h2|h3|h4|li)>`)
@@ -152,6 +154,29 @@ func extractCoreKeywords(claim string) []string {
 	return UniqueStrings(combined)
 }
 
+func debunkHeadlineMatchesClaim(title string, keywords []string) bool {
+	if !debunkHeadlineRe.MatchString(title) || len(keywords) == 0 {
+		return false
+	}
+	lowTitle := strings.ToLower(title)
+	required := 1
+	if len(keywords) >= 4 {
+		required = 3
+	} else if len(keywords) >= 2 {
+		required = 2
+	}
+	hits := 0
+	for _, kw := range keywords {
+		if strings.Contains(lowTitle, strings.ToLower(kw)) {
+			hits++
+			if hits >= required {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func isAllDigits(s string) bool {
 	for _, r := range s {
 		if !unicode.IsDigit(r) {
@@ -212,9 +237,24 @@ func buildSearchQueries(claim string, profile ContextProfile) []string {
 				topic + " resmi",
 			})
 		case "official_info":
+			if officialScheduleRe.MatchString(claim) {
+				return UniqueStrings([]string{
+					topic + " resmi",
+					topic + " jadwal pengumuman",
+					fmt.Sprintf(`"%s" "%s" hoaks`, kw[0], kw[1]),
+					topic,
+				})
+			}
+			if len(kw) >= 3 {
+				return UniqueStrings([]string{
+					fmt.Sprintf("%s %s %s", kw[0], kw[1], kw[2]),
+					fmt.Sprintf(`"%s" "%s" hoaks`, kw[0], kw[1]),
+					topic + " klarifikasi cek fakta",
+					topic,
+				})
+			}
 			return UniqueStrings([]string{
-				topic + " resmi",
-				topic + " jadwal pengumuman",
+				topic + " klarifikasi cek fakta",
 				fmt.Sprintf(`"%s" "%s" hoaks`, kw[0], kw[1]),
 				topic,
 			})
@@ -322,6 +362,9 @@ func rankPassagesBySemantics(claim string, candidates []string, ml *worker.MLWor
 	for i := range candidates {
 		sim := cosineSimilarity(claimVec, passageVecs[i])
 		if sim >= 0.72 {
+			if debunkHeadlineRe.MatchString(candidates[i]) {
+				sim += 0.04
+			}
 			scored = append(scored, ranked{idx: i, sim: sim})
 		}
 	}
@@ -502,7 +545,7 @@ func VerifyClaimsOnline(
 			}
 
 			skipHeadlineShortcut := len(directCandidates) > 0 && profile.Archetype == "official_info" && !isFeeClaim
-			if !skipHeadlineShortcut && len(keywords) > 0 && debunkHeadlineRe.MatchString(resolvedTitle) && strings.Contains(strings.ToLower(resolvedTitle), strings.ToLower(keywords[0])) {
+			if !skipHeadlineShortcut && debunkHeadlineMatchesClaim(resolvedTitle, keywords) {
 				topStance = "Contradiction"
 				topScore = 0.91
 				topSent = resolvedTitle
@@ -529,7 +572,7 @@ func VerifyClaimsOnline(
 			}
 
 			if topStance == "Neutral" && ml != nil && len(sentences) > 0 {
-				selectedSents := rankPassagesBySemantics(claim, sentences, ml, 4)
+				selectedSents := rankPassagesBySemantics(claim, sentences, ml, 6)
 				pairs := make([]worker.NLIPair, len(selectedSents))
 				for sIdx, sent := range selectedSents {
 					pairs[sIdx] = worker.NLIPair{Premise: sent, Hypothesis: claim}

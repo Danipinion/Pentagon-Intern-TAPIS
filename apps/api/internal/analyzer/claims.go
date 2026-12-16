@@ -28,7 +28,7 @@ type contextAnchor struct {
 
 var (
 	sensationalRegex  = regexp.MustCompile(`(?i)(viralkan|sebarkan|terbongkar|mengejutkan|rahasia besar|konspirasi|waspada|bahaya mematikan|100% terbukti|jangan diam)`)
-	factualRegex      = regexp.MustCompile(`(?i)(\b\d{1,4}([.,]\d+)?%?\b|\b(rp|usd|juta|miliar|triliun|tahun|januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|kementerian|pemerintah|who|bpom|komdigi|polri|tni|bank|ktp|ikd|bpjs|biaya|tarif|gratis|pajak|subsidi|bansos|tewas|meninggal|korban|papua|presiden|menteri)\b)`)
+	factualRegex      = regexp.MustCompile(`(?i)(\b\d{1,4}([.,]\d+)?%?\b|\b(rp|usd|juta|miliar|triliun|tahun|januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|kementerian|pemerintah|who|bpom|komdigi|polri|tni|bank|ktp|ikd|bpjs|biaya|tarif|gratis|pajak|subsidi|bansos|tewas|meninggal|korban|papua|presiden|menteri|berbahaya|mematikan|dilarang|virus|racun|kanker|radiasi|gempa|tsunami|banjir|gunung|meteor|mengundurkan|mundur|ditangkap|tersangka)\b)`)
 	policyTopicRegex  = regexp.MustCompile(`(?i)\b(ktp|ikd|e-ktp|dukcapil|biaya|tarif|gratis|subsidi|bansos|pajak|vaksin|kemensos|komdigi|bpom|ojk|pln|kip)\b`)
 	threatBoilerRegex = regexp.MustCompile(`(?i)(dinonaktifkan|diblokir|24 jam|segera mendaftar|segera hubungi|klik link|tautan berikut)`)
 	userWrapperRegex  = regexp.MustCompile(`(?i)^(cek|tolong cek|verifikasi|uji ulang|benarkah|apakah benar|ini hoaks|bantu cek)\b`)
@@ -290,6 +290,21 @@ func ExtractCheckworthyClaims(text string, maxClaims int) ([]string, float64) {
 	return claims, anomaly
 }
 
+func hasMidSentenceProperNoun(sent string) bool {
+	words := strings.Fields(sent)
+	for i := 1; i < len(words); i++ {
+		w := strings.Trim(words[i], ".,!?;:\"'()[]{}")
+		if len(w) < 2 {
+			continue
+		}
+		r := rune(w[0])
+		if unicode.IsUpper(r) {
+			return true
+		}
+	}
+	return false
+}
+
 func ExtractCheckworthyClaimsFromSegments(
 	segments []TextSegment,
 	userPrompt string,
@@ -451,7 +466,14 @@ func ExtractCheckworthyClaimsFromSegments(
 		}
 	}
 	if len(selected) == 0 && len(items) > 0 {
-		selected = append(selected, items[0].sent)
+		for _, it := range items {
+			if hasMidSentenceProperNoun(it.sent) || policyTopicRegex.MatchString(it.sent) {
+				selected = append(selected, it.sent)
+				if len(selected) >= maxClaims {
+					break
+				}
+			}
+		}
 	}
 	return selected, anomaly, profile
 }

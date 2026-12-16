@@ -197,3 +197,22 @@ func TestGluedAllCapsOCRHeadlineSplitsAndMerges(t *testing.T) {
 		t.Fatalf("expected %q, got %q", "18 MAHASISWA PAPUA TEWAS DI KENDARI", claims[0])
 	}
 }
+
+func TestCasualChatterSkipsFactCheckExtraction(t *testing.T) {
+	claims, _ := ExtractCheckworthyClaims("Dari tadi siang mendung terus tapi belum turun hujan juga, anginnya lumayan kencang.", 3)
+	if len(claims) != 0 {
+		t.Fatalf("expected 0 checkworthy claims for casual weather chatter, got %v", claims)
+	}
+}
+
+func TestDebunkHeadlineRequiresMultipleKeywords(t *testing.T) {
+	essayKw := extractCoreKeywords("Perubahan iklim global merupakan tantangan kompleks yang memerlukan sinergi kebijakan pemerintah.")
+	if debunkHeadlineMatchesClaim("[DISINFORMASI] Program Donasi Daging Manusia untuk Atasi Perubahan Iklim", essayKw) {
+		t.Fatalf("expected unrelated debunk headline sharing only one broad word not to trigger shortcut")
+	}
+
+	papuaKw := extractCoreKeywords("18 MAHASISWA PAPUA TEWAS DI KENDARI")
+	if !debunkHeadlineMatchesClaim("[SALAH] 18 Mahasiswa Papua Tewas Dalam Insiden Ricuh di Kendari - TurnBackHoax", papuaKw) {
+		t.Fatalf("expected matching debunk headline to trigger shortcut")
+	}
+}
