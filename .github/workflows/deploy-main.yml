@@ -1,0 +1,80 @@
+name: CI/CD Deploy Production (main)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production-main
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: Test & Build Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: "12.29.0"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install web dependencies
+        run: pnpm install --frozen-lockfile --filter @tapis/web...
+
+      - name: Typecheck & build web
+        run: |
+          pnpm --filter @tapis/web typecheck
+          pnpm --filter @tapis/web build
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: apps/api/go.sum
+
+      - name: Run Go backend tests
+        working-directory: apps/api
+        run: go test -v ./...
+
+  deploy:
+    name: Deploy to /opt/tapis
+    needs: ci
+    runs-on: [self-hosted, tapis-prod]
+    steps:
+      - name: Pull latest main & rebuild Docker Compose
+        run: |
+          set -e
+          cd /opt/tapis
+          git fetch origin main
+          git checkout main
+          git reset --hard origin/main
+          cp -n .env.example .env || true
+          docker compose up -d --build --remove-orphans
+
+      - name: Verify production health
+        run: |
+          set -e
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:3000/health >/dev/null; then
+              echo "TAPIS production healthy!"
+              curl -fsS http://127.0.0.1:3000/health
+              echo ""
+              exit 0
+            fi
+            echo "Menunggu backend siap ($i/20)..."
+            sleep 3
+          done
+          echo "Health check gagal setelah 60 detik." >&2
+          docker compose -f /opt/tapis/docker-compose.yml logs --tail 40
+          exit 1
