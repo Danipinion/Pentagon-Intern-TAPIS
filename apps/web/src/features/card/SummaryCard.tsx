@@ -56,15 +56,16 @@ export const SummaryCard = forwardRef<HTMLDivElement, SummaryCardProps>(
             compact
           />
 
-          <ScoreRatioBar
-            validPercent={result.validPercent}
-            riskPercent={result.riskPercent}
-            leftLabel="Aman"
-            rightLabel={result.isGrayZone ? "Ambigu" : "Berisiko"}
-            isGrayZone={result.isGrayZone}
-            compact
-            staticRender={staticRender}
-          />
+          {result.verdict !== "ambigu" && (
+            <ScoreRatioBar
+              validPercent={result.validPercent}
+              riskPercent={result.riskPercent}
+              leftLabel="Aman"
+              rightLabel="Berisiko"
+              compact
+              staticRender={staticRender}
+            />
+          )}
 
           <div className="space-y-3 border-t border-[#E2E6ED] pt-3.5">
             <div>

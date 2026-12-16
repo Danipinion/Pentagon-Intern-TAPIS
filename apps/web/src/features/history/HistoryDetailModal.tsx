@@ -130,12 +130,13 @@ export function HistoryDetailModal({
                 label={item.summaryCardVerdictLabel}
                 compact
               />
-              <ScoreRatioBar
-                validPercent={item.validPercent}
-                riskPercent={item.riskPercent}
-                isGrayZone={item.isGrayZone}
-                compact
-              />
+              {item.verdict !== "ambigu" && (
+                <ScoreRatioBar
+                  validPercent={item.validPercent}
+                  riskPercent={item.riskPercent}
+                  compact
+                />
+              )}
               {item.safeActionHint && (
                 <p className="rounded-md bg-[#F7F8FA] px-3.5 py-2.5 text-sm leading-relaxed font-medium text-[#0F1115]">
                   {item.safeActionHint}

@@ -36,10 +36,19 @@ export function AnalysisResultView({
   onAddContextAndRetry,
   onNotify,
 }: AnalysisResultViewProps) {
-  const cardRef = useRef<HTMLDivElement>(null);
+  const exportCardRef = useRef<HTMLDivElement>(null);
   const [mobileTab, setMobileTab] = useState<"report" | "card">("report");
   const [exporting, setExporting] = useState(false);
   const [autoCopied, setAutoCopied] = useState(clipboardAutoCopied);
+
+  const shareSummaryText = [
+    `[TAPIS] ${result.summaryCardVerdictLabel}`,
+    `Pesan: ${result.claimSnippet}`,
+    `Fakta: ${result.verifiedFactSnippet}`,
+    result.safeActionHint ? result.safeActionHint : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   useEffect(() => {
     setAutoCopied(clipboardAutoCopied);
@@ -47,12 +56,15 @@ export function AnalysisResultView({
       return;
     }
     const timer = window.setTimeout(async () => {
-      if (!cardRef.current) return;
-      const ok = await copySummaryCardToClipboard(cardRef.current);
+      if (!exportCardRef.current) return;
+      const ok = await copySummaryCardToClipboard(
+        exportCardRef.current,
+        shareSummaryText,
+      );
       if (ok) {
         setAutoCopied(true);
       }
-    }, 350);
+    }, 500);
     return () => window.clearTimeout(timer);
   }, [
     result.id,
@@ -60,15 +72,19 @@ export function AnalysisResultView({
     result.shortCircuit,
     result.pathwayC.skipped,
     clipboardAutoCopied,
+    shareSummaryText,
   ]);
 
   const handleCopyPng = async () => {
-    if (!cardRef.current) return;
+    if (!exportCardRef.current) return;
     setExporting(true);
     try {
-      const ok = await copySummaryCardToClipboard(cardRef.current);
+      const ok = await copySummaryCardToClipboard(
+        exportCardRef.current,
+        shareSummaryText,
+      );
       if (ok) {
-        onNotify("Gambar kartu klarifikasi tersalin ke clipboard.", "success");
+        onNotify("Kartu klarifikasi tersalin ke clipboard.", "success");
       } else {
         onNotify(
           "Browser membatasi izin clipboard otomatis. Gunakan tombol Unduh PNG.",
@@ -81,11 +97,11 @@ export function AnalysisResultView({
   };
 
   const handleDownloadPng = async () => {
-    if (!cardRef.current) return;
+    if (!exportCardRef.current) return;
     setExporting(true);
     try {
       await downloadSummaryCardPng(
-        cardRef.current,
+        exportCardRef.current,
         `tapis-${result.code.replace("#", "").toLowerCase()}.png`,
       );
       onNotify("Kartu PNG berhasil diunduh.", "success");
@@ -97,11 +113,11 @@ export function AnalysisResultView({
   };
 
   const handleShare = async () => {
-    if (!cardRef.current) return;
+    if (!exportCardRef.current) return;
     setExporting(true);
     try {
       const mode = await shareSummaryCard(
-        cardRef.current,
+        exportCardRef.current,
         `TAPIS · ${result.summaryCardVerdictLabel}`,
         `${result.claimSnippet} | ${result.verifiedFactSnippet}`,
       );
@@ -133,13 +149,6 @@ export function AnalysisResultView({
 
         <section className="space-y-4 rounded-lg border border-[#FCD34D] bg-[#FFFFFF] p-6">
           <VerdictPill verdict="ambigu" label={result.verdictPillLabel} />
-          <ScoreRatioBar
-            validPercent={result.validPercent}
-            riskPercent={result.riskPercent}
-            leftLabel="Aman"
-            rightLabel="Perlu Dicek"
-            isGrayZone
-          />
           <p className="text-sm leading-relaxed text-[#0F1115]">
             Belum ada cukup bukti yang kuat untuk memastikan kebenaran informasi
             ini. Sebaiknya periksa kembali sumber aslinya sebelum menyebarkan.
@@ -227,9 +236,12 @@ export function AnalysisResultView({
           </p>
         </section>
 
-        {/* Keep SummaryCard mounted offscreen for PNG export */}
-        <div className="sr-only" aria-hidden="true">
-          <SummaryCard ref={cardRef} result={result} staticRender />
+        {/* Always-mounted static offscreen card for reliable PNG export */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed top-0 -left-[9999px] w-[420px] opacity-100"
+        >
+          <SummaryCard ref={exportCardRef} result={result} staticRender />
         </div>
       </motion.div>
     );
@@ -262,7 +274,7 @@ export function AnalysisResultView({
               : "text-[#525866]"
           }`}
         >
-          Laporan 3 Jalur
+          Ringkasan Hasil
         </button>
         <button
           type="button"
@@ -293,10 +305,12 @@ export function AnalysisResultView({
               label={result.verdictPillLabel}
             />
 
-            <ScoreRatioBar
-              validPercent={result.validPercent}
-              riskPercent={result.riskPercent}
-            />
+            {result.verdict !== "ambigu" && (
+              <ScoreRatioBar
+                validPercent={result.validPercent}
+                riskPercent={result.riskPercent}
+              />
+            )}
 
             {result.safeActionHint && (
               <p className="rounded-md border border-[#E2E6ED] bg-[#FFFFFF] px-4 py-3 text-sm leading-relaxed font-medium text-[#0F1115]">
@@ -420,7 +434,15 @@ export function AnalysisResultView({
             </span>
           </div>
 
-          <SummaryCard ref={cardRef} result={result} />
+          <SummaryCard result={result} />
+
+          {/* Always-mounted static offscreen card so auto-clipboard and export work on all viewports */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed top-0 -left-[9999px] w-[420px] opacity-100"
+          >
+            <SummaryCard ref={exportCardRef} result={result} staticRender />
+          </div>
 
           <div className="space-y-2.5">
             <button

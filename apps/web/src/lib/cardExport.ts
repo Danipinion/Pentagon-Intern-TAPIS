@@ -3,19 +3,32 @@ import { toBlob } from "html-to-image";
 export async function renderSummaryCardBlob(
   element: HTMLElement
 ): Promise<Blob> {
+  if (typeof document !== "undefined" && document.fonts?.ready) {
+    await document.fonts.ready;
+  }
+  await new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  );
+
+  if (element.offsetWidth === 0 || element.offsetHeight === 0) {
+    throw new Error("Elemen kartu belum siap dirender.");
+  }
+
   const blob = await toBlob(element, {
     pixelRatio: 2.5,
     backgroundColor: "#FFFFFF",
     cacheBust: true,
+    skipFonts: false,
   });
-  if (!blob) {
+  if (!blob || blob.size < 1500) {
     throw new Error("Gagal merender kartu menjadi gambar PNG.");
   }
   return blob;
 }
 
 export async function copySummaryCardToClipboard(
-  element: HTMLElement
+  element: HTMLElement,
+  textSummary?: string
 ): Promise<boolean> {
   if (
     typeof navigator === "undefined" ||
@@ -26,6 +39,19 @@ export async function copySummaryCardToClipboard(
   }
   try {
     const blob = await renderSummaryCardBlob(element);
+    if (textSummary && textSummary.trim()) {
+      try {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            "image/png": blob,
+            "text/plain": new Blob([textSummary], { type: "text/plain" }),
+          }),
+        ]);
+        return true;
+      } catch {
+        // Fallback: some browsers only allow a single MIME type per ClipboardItem
+      }
+    }
     await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
     return true;
   } catch {
