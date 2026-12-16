@@ -50,6 +50,7 @@ var (
 		"buka": true, "perhatian": true, "sementara": true, "ulang": true, "tidak": true, "jam": true,
 		"apakah": true, "benarkah": true, "bagaimana": true, "mengapa": true, "siapa": true, "dimana": true, "kapan": true,
 		"tolong": true, "bantu": true, "gambar": true, "foto": true, "video": true,
+		"program": true, "kementerian": true, "komunikasi": true, "cek": true,
 	}
 
 	knownRegions = map[string]bool{
@@ -154,27 +155,77 @@ func extractCoreKeywords(claim string) []string {
 	return UniqueStrings(combined)
 }
 
+func countKeywordHits(text string, keywords []string) (int, bool) {
+	low := strings.ToLower(text)
+	hits := 0
+	hasPrimary := false
+	for idx, kw := range keywords {
+		if strings.Contains(low, strings.ToLower(kw)) {
+			hits++
+			if idx == 0 {
+				hasPrimary = true
+			}
+		}
+	}
+	return hits, hasPrimary
+}
+
 func debunkHeadlineMatchesClaim(title string, keywords []string) bool {
 	if !debunkHeadlineRe.MatchString(title) || len(keywords) == 0 {
 		return false
 	}
-	lowTitle := strings.ToLower(title)
 	required := 1
 	if len(keywords) >= 4 {
 		required = 3
 	} else if len(keywords) >= 2 {
 		required = 2
 	}
-	hits := 0
-	for _, kw := range keywords {
-		if strings.Contains(lowTitle, strings.ToLower(kw)) {
-			hits++
-			if hits >= required {
-				return true
-			}
+	hits, _ := countKeywordHits(title, keywords)
+	return hits >= required
+}
+
+func headlineOverlapRatio(title string, claim string) float64 {
+	cleaned := debunkHeadlineRe.ReplaceAllString(title, " ")
+	if idx := strings.LastIndex(cleaned, " - "); idx > 10 {
+		cleaned = cleaned[:idx]
+	}
+	titleKw := extractCoreKeywords(cleaned)
+	if len(titleKw) == 0 {
+		return 0.0
+	}
+	lowClaim := strings.ToLower(claim)
+	matched := 0
+	for _, tk := range titleKw {
+		if strings.Contains(lowClaim, strings.ToLower(tk)) {
+			matched++
 		}
 	}
-	return false
+	return float64(matched) / float64(len(titleKw))
+}
+
+func debunkHeadlineMatchesClaimSemantic(title string, claim string, keywords []string, ml *worker.MLWorker) bool {
+	if !debunkHeadlineRe.MatchString(title) || len(keywords) == 0 {
+		return false
+	}
+	if headlineOverlapRatio(title, claim) < 0.40 {
+		return false
+	}
+	if debunkHeadlineMatchesClaim(title, keywords) {
+		return true
+	}
+	if ml == nil || len(keywords) < 2 {
+		return false
+	}
+	hits, hasPrimary := countKeywordHits(title, keywords)
+	if !hasPrimary || hits < 2 {
+		return false
+	}
+	qVecs, err1 := ml.EmbedTexts([]string{claim}, true)
+	pVecs, err2 := ml.EmbedTexts([]string{title}, false)
+	if err1 != nil || err2 != nil || len(qVecs) == 0 || len(pVecs) == 0 {
+		return false
+	}
+	return cosineSimilarity(qVecs[0], pVecs[0]) >= 0.85
 }
 
 func isAllDigits(s string) bool {
@@ -340,46 +391,81 @@ func sentenceMatchesAspect(sentence string, keywords []string, isFeeClaim bool) 
 		strings.Contains(lowered, "faktanya")
 }
 
-func rankPassagesBySemantics(claim string, candidates []string, ml *worker.MLWorker, topK int) []string {
-	if ml == nil || len(candidates) <= topK {
-		return candidates
+type scoredPassage struct {
+	text string
+	sim  float64
+}
+
+func rankPassagesWithScores(claim string, candidates []string, ml *worker.MLWorker, topK int) []scoredPassage {
+	if ml == nil || len(candidates) == 0 {
+		out := make([]scoredPassage, len(candidates))
+		for i, c := range candidates {
+			out[i] = scoredPassage{text: c, sim: 0.0}
+		}
+		return out
 	}
 	queryVecs, err := ml.EmbedTexts([]string{claim}, true)
 	if err != nil || len(queryVecs) == 0 {
-		return candidates
+		out := make([]scoredPassage, len(candidates))
+		for i, c := range candidates {
+			out[i] = scoredPassage{text: c, sim: 0.0}
+		}
+		return out
 	}
 	passageVecs, err := ml.EmbedTexts(candidates, false)
 	if err != nil || len(passageVecs) != len(candidates) {
-		return candidates
+		out := make([]scoredPassage, len(candidates))
+		for i, c := range candidates {
+			out[i] = scoredPassage{text: c, sim: 0.0}
+		}
+		return out
 	}
 
 	claimVec := queryVecs[0]
 	type ranked struct {
-		idx int
-		sim float64
+		idx      int
+		rawSim   float64
+		rankSim  float64
 	}
 	scored := make([]ranked, 0, len(candidates))
 	for i := range candidates {
-		sim := cosineSimilarity(claimVec, passageVecs[i])
-		if sim >= 0.72 {
+		rawSim := cosineSimilarity(claimVec, passageVecs[i])
+		if rawSim >= 0.72 {
+			rankSim := rawSim
 			if debunkHeadlineRe.MatchString(candidates[i]) {
-				sim += 0.04
+				rankSim += 0.04
 			}
-			scored = append(scored, ranked{idx: i, sim: sim})
+			scored = append(scored, ranked{idx: i, rawSim: rawSim, rankSim: rankSim})
 		}
 	}
 	if len(scored) == 0 {
-		return candidates
+		out := make([]scoredPassage, 0, len(candidates))
+		for i, c := range candidates {
+			out = append(out, scoredPassage{text: c, sim: cosineSimilarity(claimVec, passageVecs[i])})
+		}
+		if len(out) > topK {
+			out = out[:topK]
+		}
+		return out
 	}
 	sort.Slice(scored, func(i, j int) bool {
-		return scored[i].sim > scored[j].sim
+		return scored[i].rankSim > scored[j].rankSim
 	})
 	if len(scored) > topK {
 		scored = scored[:topK]
 	}
-	out := make([]string, len(scored))
+	out := make([]scoredPassage, len(scored))
 	for i, item := range scored {
-		out[i] = candidates[item.idx]
+		out[i] = scoredPassage{text: candidates[item.idx], sim: item.rawSim}
+	}
+	return out
+}
+
+func rankPassagesBySemantics(claim string, candidates []string, ml *worker.MLWorker, topK int) []string {
+	ranked := rankPassagesWithScores(claim, candidates, ml, topK)
+	out := make([]string, len(ranked))
+	for i, r := range ranked {
+		out[i] = r.text
 	}
 	return out
 }
@@ -536,6 +622,9 @@ func VerifyClaimsOnline(
 			if item.Snippet != "" && len(sentences) < 16 {
 				sentences = append(sentences, item.Snippet)
 			}
+			if len(strings.Fields(resolvedTitle)) >= 5 && len(sentences) < 17 {
+				sentences = append(sentences, resolvedTitle)
+			}
 
 			topStance := "Neutral"
 			topScore := 0.0
@@ -545,7 +634,7 @@ func VerifyClaimsOnline(
 			}
 
 			skipHeadlineShortcut := len(directCandidates) > 0 && profile.Archetype == "official_info" && !isFeeClaim
-			if !skipHeadlineShortcut && debunkHeadlineMatchesClaim(resolvedTitle, keywords) {
+			if !skipHeadlineShortcut && debunkHeadlineMatchesClaimSemantic(resolvedTitle, claim, keywords, ml) {
 				topStance = "Contradiction"
 				topScore = 0.91
 				topSent = resolvedTitle
@@ -553,16 +642,29 @@ func VerifyClaimsOnline(
 
 			if topStance == "Neutral" && isFeeClaim && !isFreeClaim && len(keywords) > 0 {
 				for _, sent := range sentences {
-					if freePolicyRegex.MatchString(sent) && strings.Contains(strings.ToLower(sent), strings.ToLower(keywords[0])) {
+					hits, hasPrimary := countKeywordHits(sent, keywords)
+					req := 1
+					if len(keywords) >= 2 {
+						req = 2
+					}
+					if freePolicyRegex.MatchString(sent) && hasPrimary && hits >= req {
 						topStance = "Contradiction"
 						topScore = 0.92
 						topSent = sent
 						break
 					}
 				}
-			} else if topStance == "Neutral" && isFreeClaim && len(keywords) > 0 {
+			} else if topStance == "Neutral" && isFreeClaim && !debunkHeadlineRe.MatchString(resolvedTitle) && len(keywords) > 0 {
 				for _, sent := range sentences {
-					if freePolicyRegex.MatchString(sent) && strings.Contains(strings.ToLower(sent), strings.ToLower(keywords[0])) {
+					if debunkHeadlineRe.MatchString(sent) {
+						continue
+					}
+					hits, hasPrimary := countKeywordHits(sent, keywords)
+					req := 1
+					if len(keywords) >= 2 {
+						req = 2
+					}
+					if freePolicyRegex.MatchString(sent) && hasPrimary && hits >= req {
 						topStance = "Entailment"
 						topScore = 0.90
 						topSent = sent
@@ -572,25 +674,38 @@ func VerifyClaimsOnline(
 			}
 
 			if topStance == "Neutral" && ml != nil && len(sentences) > 0 {
-				selectedSents := rankPassagesBySemantics(claim, sentences, ml, 6)
-				pairs := make([]worker.NLIPair, len(selectedSents))
-				for sIdx, sent := range selectedSents {
-					pairs[sIdx] = worker.NLIPair{Premise: sent, Hypothesis: claim}
+				rankedPassages := rankPassagesWithScores(claim, sentences, ml, 6)
+				pairs := make([]worker.NLIPair, len(rankedPassages))
+				for sIdx, rp := range rankedPassages {
+					pairs[sIdx] = worker.NLIPair{Premise: rp.text, Hypothesis: claim}
 				}
 				if nliResults, err := ml.ScoreNLI(pairs); err == nil {
 					for rIdx, res := range nliResults {
 						if res.Stance == "Neutral" || res.Score < 0.65 || res.Score <= topScore {
 							continue
 						}
-						if isBoilerplateSentence(selectedSents[rIdx]) {
+						if isBoilerplateSentence(rankedPassages[rIdx].text) {
 							continue
 						}
-						if res.Stance == "Entailment" && isFeeClaim && !isFreeClaim && !feeClaimRegex.MatchString(selectedSents[rIdx]) {
+						if res.Stance == "Entailment" && isFeeClaim && !isFreeClaim && !feeClaimRegex.MatchString(rankedPassages[rIdx].text) {
 							continue
 						}
 						topStance = res.Stance
 						topScore = res.Score
-						topSent = selectedSents[rIdx]
+						topSent = rankedPassages[rIdx].text
+					}
+				}
+				if topStance == "Neutral" && !skipHeadlineShortcut {
+					for _, rp := range rankedPassages {
+						if rp.sim >= 0.85 && debunkHeadlineRe.MatchString(rp.text) && headlineOverlapRatio(rp.text, claim) >= 0.40 {
+							hits, hasPrimary := countKeywordHits(rp.text, keywords)
+							if hasPrimary && hits >= 2 {
+								topStance = "Contradiction"
+								topScore = 0.84
+								topSent = rp.text
+								break
+							}
+						}
 					}
 				}
 			}

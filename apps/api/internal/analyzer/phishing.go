@@ -129,12 +129,12 @@ func ApplyContextToPhishing(baseProb float64, profile ContextProfile, urls []str
 			if prob < 0.86 {
 				prob = 0.86
 			}
-		} else if profile.Confidence >= 0.75 {
+		} else if profile.Confidence >= 0.75 && (len(urls) > 0 || baseProb >= 0.40) {
 			if prob < 0.72 {
 				prob = 0.72
 			}
-		} else if profile.Confidence >= 0.71 {
-			prob = math.Min(prob+0.15, 0.82)
+		} else if profile.Confidence >= 0.71 && baseProb >= 0.25 {
+			prob = math.Min(prob+0.15, 0.68)
 		}
 	case "official_info":
 		if profile.Confidence >= 0.74 && urlRisk <= 0.15 && prob > 0.30 {

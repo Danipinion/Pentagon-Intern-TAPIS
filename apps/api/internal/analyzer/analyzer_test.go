@@ -120,6 +120,14 @@ func TestApplyContextToPhishingAdjustsScores(t *testing.T) {
 	if dampened > 0.30 {
 		t.Fatalf("expected official_info on .go.id to dampen phishing prob <= 0.30, got %.4f", dampened)
 	}
+
+	linklessNews := ApplyContextToPhishing(0.18, ContextProfile{
+		Archetype:  "phishing_lure",
+		Confidence: 0.76,
+	}, nil)
+	if linklessNews >= 0.70 {
+		t.Fatalf("expected linkless low-lexical text not to jump to phishing >= 0.70, got %.4f", linklessNews)
+	}
 }
 
 func TestBuildSearchQueriesUsesContextArchetype(t *testing.T) {
@@ -206,13 +214,20 @@ func TestCasualChatterSkipsFactCheckExtraction(t *testing.T) {
 }
 
 func TestDebunkHeadlineRequiresMultipleKeywords(t *testing.T) {
-	essayKw := extractCoreKeywords("Perubahan iklim global merupakan tantangan kompleks yang memerlukan sinergi kebijakan pemerintah.")
-	if debunkHeadlineMatchesClaim("[DISINFORMASI] Program Donasi Daging Manusia untuk Atasi Perubahan Iklim", essayKw) {
-		t.Fatalf("expected unrelated debunk headline sharing only one broad word not to trigger shortcut")
+	essay := "Perubahan iklim global merupakan tantangan kompleks yang memerlukan sinergi kebijakan pemerintah."
+	essayKw := extractCoreKeywords(essay)
+	if debunkHeadlineMatchesClaimSemantic("[DISINFORMASI] Program Donasi Daging Manusia untuk Atasi Perubahan Iklim - Kementerian Komunikasi dan Digital", essay, essayKw, nil) {
+		t.Fatalf("expected unrelated debunk headline with low overlap not to trigger shortcut")
 	}
 
-	papuaKw := extractCoreKeywords("18 MAHASISWA PAPUA TEWAS DI KENDARI")
-	if !debunkHeadlineMatchesClaim("[SALAH] 18 Mahasiswa Papua Tewas Dalam Insiden Ricuh di Kendari - TurnBackHoax", papuaKw) {
+	meteor := "Meteor besar jatuh di wilayah Indonesia pada tanggal 7 Mei 2022 dan menimbulkan ledakan keras."
+	if headlineOverlapRatio("Tidak Benar, Meteor Jatuh di Lampung Utara - Tirto.id", meteor) < 0.40 {
+		t.Fatalf("expected matching meteor debunk headline to pass overlap ratio >= 0.40")
+	}
+
+	papua := "18 MAHASISWA PAPUA TEWAS DI KENDARI"
+	papuaKw := extractCoreKeywords(papua)
+	if !debunkHeadlineMatchesClaimSemantic("[SALAH] 18 Mahasiswa Papua Tewas Dalam Insiden Ricuh di Kendari - TurnBackHoax", papua, papuaKw, nil) {
 		t.Fatalf("expected matching debunk headline to trigger shortcut")
 	}
 }
