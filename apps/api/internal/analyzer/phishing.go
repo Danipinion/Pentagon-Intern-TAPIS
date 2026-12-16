@@ -20,7 +20,7 @@ var (
 		".xyz", ".top", ".buzz", ".click", ".loan", ".tk", ".ml", ".ga", ".cf", ".gq", ".icu", ".vip", ".club", ".online", ".site", ".pw", ".example",
 	}
 
-	suspiciousDomainTokens = regexp.MustCompile(`(?i)(login|klaim|bansos|bank|hadiah|dana|promo|verifikasi|undian|rekening|aktivasi|kuota)`)
+	suspiciousDomainTokens = regexp.MustCompile(`(?i)(login|klaim|bansos|bank|hadiah|dana|promo|verifikasi|undian|rekening|aktivasi|kuota|bantuan|daftar|cpns|pajak|subsidi|jht|bpjs|pertamina|rekrutmen|etilang|tilang|blt)`)
 
 	urlShorteners = map[string]bool{
 		"bit.ly":      true,

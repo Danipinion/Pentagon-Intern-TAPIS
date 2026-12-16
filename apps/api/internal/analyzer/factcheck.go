@@ -31,6 +31,7 @@ var (
 
 	stopwords = map[string]bool{
 		"yang": true, "dan": true, "di": true, "ke": true, "dari": true, "pada": true, "untuk": true, "dengan": true, "adalah": true,
+		"oleh": true, "saat": true, "kini": true, "baru": true, "lama": true, "atas": true, "antara": true, "menurut": true, "terkait": true, "soal": true,
 		"ini": true, "itu": true, "bahwa": true, "mulai": true, "seluruh": true, "warga": true, "wajib": true, "secara": true,
 		"melalui": true, "resmi": true, "mengumumkan": true, "sebesar": true, "tahun": true, "bulan": true, "hari": true,
 		"akan": true, "telah": true, "sudah": true, "bisa": true, "dapat": true, "harus": true, "dalam": true, "atau": true,
@@ -46,6 +47,15 @@ var (
 		"sebelum": true, "kuota": true, "habis": true, "berikut": true, "https": true, "http": true,
 		"www": true, "xyz": true, "com": true, "pindai": true, "lampiran": true,
 		"buka": true, "perhatian": true, "sementara": true, "ulang": true, "tidak": true, "jam": true,
+		"apakah": true, "benarkah": true, "bagaimana": true, "mengapa": true, "siapa": true, "dimana": true, "kapan": true,
+		"tolong": true, "bantu": true, "gambar": true, "foto": true, "video": true,
+	}
+
+	knownRegions = map[string]bool{
+		"papua": true, "jakarta": true, "aceh": true, "bali": true, "jawa": true,
+		"sumatra": true, "sumatera": true, "kalimantan": true, "sulawesi": true,
+		"maluku": true, "ntt": true, "ntb": true, "gaza": true, "palestina": true,
+		"israel": true, "rusia": true, "ukraina": true, "malaysia": true, "singapura": true,
 	}
 
 	agencyWords = map[string]bool{
@@ -63,7 +73,7 @@ var (
 
 	feeClaimRegex      = regexp.MustCompile(`(?i)\b(biaya|tarif|bayar|membayar|dikenakan|administrasi|rp)\b`)
 	freePolicyRegex    = regexp.MustCompile(`(?i)\b(gratis|tidak dipungut biaya|tidak dikenakan biaya|tanpa biaya|bebas biaya|tidak berbayar|cuma-cuma)\b`)
-	debunkHeadlineRe   = regexp.MustCompile(`(?i)(\[hoaks\]|\[cek fakta\]|\[disinformasi\]|\bhoaks\b|\bhoax\b|tidak benar|faktanya|disinformasi|penipuan|keliru|fitnah|bantah|membantah)`)
+	debunkHeadlineRe   = regexp.MustCompile(`(?i)(\[salah\]|\[hoaks\]|\[cek fakta\]|\[disinformasi\]|\[penipuan\]|\[fitnah\]|\[misinformasi\]|\bhoaks\b|\bhoax\b|tidak benar|faktanya|disinformasi|penipuan|keliru|fitnah|bantah|membantah)`)
 	titleTagRegex      = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
 	blockTextRegex     = regexp.MustCompile(`(?is)<(p|h1|h2|h3|h4|li)[^>]*>(.*?)</(p|h1|h2|h3|h4|li)>`)
 	htmlTagRegex       = regexp.MustCompile(`<[^>]+>`)
@@ -99,9 +109,24 @@ type rssFeed struct {
 	} `xml:"channel"`
 }
 
+func isMostlyUpperText(s string) bool {
+	upper := 0
+	total := 0
+	for _, r := range s {
+		if unicode.IsLetter(r) {
+			total++
+			if unicode.IsUpper(r) {
+				upper++
+			}
+		}
+	}
+	return total > 0 && float64(upper)/float64(total) >= 0.80
+}
+
 func extractCoreKeywords(claim string) []string {
 	noURLs := embeddedURLRe.ReplaceAllString(claim, " ")
 	clean := nonWordCleanRe.ReplaceAllString(normalizeOCRText(noURLs), " ")
+	mostlyUpper := isMostlyUpperText(clean)
 	tokens := strings.Fields(clean)
 	var acronyms, proper, topics, other, agencies []string
 
@@ -112,9 +137,9 @@ func extractCoreKeywords(claim string) []string {
 		}
 		if agencyWords[low] {
 			agencies = append(agencies, t)
-		} else if t == strings.ToUpper(t) && hasLetter(t) {
+		} else if t == strings.ToUpper(t) && hasLetter(t) && (!mostlyUpper || len(t) <= 4) {
 			acronyms = append(acronyms, t)
-		} else if len(t) > 0 && unicode.IsUpper(rune(t[0])) {
+		} else if (!mostlyUpper && len(t) > 0 && unicode.IsUpper(rune(t[0]))) || knownRegions[low] {
 			proper = append(proper, t)
 		} else if topicWords[low] {
 			topics = append(topics, t)
@@ -476,7 +501,8 @@ func VerifyClaimsOnline(
 				topSent = sentences[0]
 			}
 
-			if len(keywords) > 0 && debunkHeadlineRe.MatchString(resolvedTitle) && strings.Contains(strings.ToLower(resolvedTitle), strings.ToLower(keywords[0])) {
+			skipHeadlineShortcut := len(directCandidates) > 0 && profile.Archetype == "official_info" && !isFeeClaim
+			if !skipHeadlineShortcut && len(keywords) > 0 && debunkHeadlineRe.MatchString(resolvedTitle) && strings.Contains(strings.ToLower(resolvedTitle), strings.ToLower(keywords[0])) {
 				topStance = "Contradiction"
 				topScore = 0.91
 				topSent = resolvedTitle

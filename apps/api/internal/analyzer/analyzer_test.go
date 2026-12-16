@@ -33,6 +33,12 @@ func TestPhishingDetectionScenarios(t *testing.T) {
 			urls:    []string{"https://kip-kuliah.kemdikbud.go.id"},
 			minProb: 0.0,
 		},
+		{
+			name:    "BI Relief Fund XYZ Phishing",
+			text:    "Bank Indonesia membuka pendaftaran dana bantuan pemulihan ekonomi Rp 5.000.000. Daftar segera melalui tautan resmi berikut.",
+			urls:    []string{"http://daftar-bantuan-bi.xyz/form"},
+			minProb: 0.85,
+		},
 	}
 
 	for _, tc := range cases {
@@ -154,5 +160,40 @@ func TestFuseVerdictWithContextProfile(t *testing.T) {
 	}
 	if safeHint == "" || !pathways.PathwayC.Skipped {
 		t.Fatalf("expected safeActionHint and skipped pathwayC")
+	}
+}
+
+func TestAllCapsOCRHeadlineMergesAndPreservesKeywords(t *testing.T) {
+	segments := []TextSegment{
+		{Source: "user_text", Text: "Cek kebenaran gambar ini"},
+		{Source: "ocr_text", Text: "BREAKING NEWS\n18 SISWA TEWAS\nOLEH TNI DI PAPUA\n@beritaviral_id"},
+	}
+
+	claims, _, _ := ExtractCheckworthyClaimsFromSegments(segments, "", 3, nil)
+	if len(claims) == 0 {
+		t.Fatalf("expected extracted claim from wrapped all-caps OCR, got 0")
+	}
+	if claims[0] != "18 SISWA TEWAS OLEH TNI DI PAPUA" {
+		t.Fatalf("expected merged headline %q, got %q", "18 SISWA TEWAS OLEH TNI DI PAPUA", claims[0])
+	}
+
+	kw := extractCoreKeywords(claims[0])
+	if len(kw) < 2 || kw[0] != "TNI" || kw[1] != "PAPUA" {
+		t.Fatalf("expected [TNI PAPUA ...] ahead of generic uppercase words, got %v", kw)
+	}
+}
+
+func TestGluedAllCapsOCRHeadlineSplitsAndMerges(t *testing.T) {
+	segments := []TextSegment{
+		{Source: "user_text", Text: "Tolong cek kebenaran berita di gambar ini"},
+		{Source: "ocr_text", Text: "BERITA\nSATU\n18MAHASISWAPAPUATEWASDI\nKENDARI"},
+	}
+
+	claims, _, _ := ExtractCheckworthyClaimsFromSegments(segments, "", 3, nil)
+	if len(claims) == 0 {
+		t.Fatalf("expected extracted claim from glued all-caps OCR, got 0")
+	}
+	if claims[0] != "18 MAHASISWA PAPUA TEWAS DI KENDARI" {
+		t.Fatalf("expected %q, got %q", "18 MAHASISWA PAPUA TEWAS DI KENDARI", claims[0])
 	}
 }

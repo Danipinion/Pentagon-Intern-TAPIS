@@ -28,10 +28,12 @@ type contextAnchor struct {
 
 var (
 	sensationalRegex  = regexp.MustCompile(`(?i)(viralkan|sebarkan|terbongkar|mengejutkan|rahasia besar|konspirasi|waspada|bahaya mematikan|100% terbukti|jangan diam)`)
-	factualRegex      = regexp.MustCompile(`(?i)(\b\d{1,4}([.,]\d+)?%?\b|\b(rp|usd|juta|miliar|triliun|tahun|januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|kementerian|pemerintah|who|bpom|komdigi|polri|bank|ktp|ikd|bpjs|biaya|tarif|gratis|pajak|subsidi|bansos)\b)`)
+	factualRegex      = regexp.MustCompile(`(?i)(\b\d{1,4}([.,]\d+)?%?\b|\b(rp|usd|juta|miliar|triliun|tahun|januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|kementerian|pemerintah|who|bpom|komdigi|polri|tni|bank|ktp|ikd|bpjs|biaya|tarif|gratis|pajak|subsidi|bansos|tewas|meninggal|korban|papua|presiden|menteri)\b)`)
 	policyTopicRegex  = regexp.MustCompile(`(?i)\b(ktp|ikd|e-ktp|dukcapil|biaya|tarif|gratis|subsidi|bansos|pajak|vaksin|kemensos|komdigi|bpom|ojk|pln|kip)\b`)
 	threatBoilerRegex = regexp.MustCompile(`(?i)(dinonaktifkan|diblokir|24 jam|segera mendaftar|segera hubungi|klik link|tautan berikut)`)
 	userWrapperRegex  = regexp.MustCompile(`(?i)^(cek|tolong cek|verifikasi|uji ulang|benarkah|apakah benar|ini hoaks|bantu cek)\b`)
+	bannerLabelRegex  = regexp.MustCompile(`(?i)^(breaking news|pengumuman resmi|perhatian|info terkini|kabar terkini|berita terkini|hoaks|cek fakta|waspada|penting|urgent)[\s:!-]*$`)
+	captionMetaRegex  = regexp.MustCompile(`(?i)^(@\w+|#\w+|sumber\s*:|foto\s*:|dok\s*:|editor\s*:|reporter\s*:)`)
 	sentenceSplitRe   = regexp.MustCompile(`[.!?]+\s+`)
 	lineSplitRe       = regexp.MustCompile(`\r?\n+`)
 	bulletPrefixRe    = regexp.MustCompile(`^(\d+[.)]|[-*•])\s+`)
@@ -47,6 +49,24 @@ var (
 	}
 	ocrRpGlueRe          = regexp.MustCompile(`(?i)\bRP(\d)`)
 	ocrLetterDigitGlueRe = regexp.MustCompile(`([A-Za-z]{3,})(\d{2,4})\b`)
+	ocrDigitLetterGlueRe = regexp.MustCompile(`\b(\d{1,4})([A-Za-z]{3,})`)
+	ocrAlphaTokenRe      = regexp.MustCompile(`[A-Za-z]{10,}`)
+
+	ocrSplitVocab = map[string]bool{
+		"aktivasi": true, "anda": true, "anak": true, "bantuan": true, "bayar": true,
+		"berita": true, "berbayar": true, "bersama": true, "biaya": true, "bisa": true,
+		"breaking": true, "bulan": true, "dari": true, "daftar": true, "dana": true,
+		"desember": true, "di": true, "dikenakan": true, "digital": true, "dinonaktifkan": true,
+		"dpr": true, "dukcapil": true, "gratis": true, "hari": true, "hoaks": true,
+		"ini": true, "itu": true, "jakarta": true, "juta": true, "ke": true,
+		"kendari": true, "komisi": true, "korban": true, "ktp": true, "kuota": true,
+		"layanan": true, "mahasiswa": true, "maju": true, "masyarakat": true, "meninggal": true,
+		"mulai": true, "news": true, "oleh": true, "pada": true, "papua": true,
+		"pemerintah": true, "pendaftaran": true, "pengumuman": true, "perbankan": true, "pimpinan": true,
+		"polri": true, "resmi": true, "saatnya": true, "segera": true, "siswa": true,
+		"subsidi": true, "tahun": true, "tarif": true, "tewas": true, "tidak": true,
+		"tni": true, "tunai": true, "untuk": true, "warga": true, "yang": true,
+	}
 
 	indonesianContextAnchors = []contextAnchor{
 		{archetype: "phishing_lure", text: "Segera verifikasi akun perbankan atau rekening akan diblokir permanen dalam 24 jam melalui tautan."},
@@ -59,6 +79,50 @@ var (
 	}
 )
 
+func splitGluedAlphaToken(tok string) string {
+	low := strings.ToLower(tok)
+	if ocrSplitVocab[low] {
+		return tok
+	}
+	n := len(low)
+	dp := make([]int, n+1)
+	prev := make([]int, n+1)
+	for i := 1; i <= n; i++ {
+		dp[i] = -1
+		prev[i] = -1
+	}
+	for i := 0; i < n; i++ {
+		if dp[i] < 0 {
+			continue
+		}
+		for j := i + 2; j <= n; j++ {
+			w := low[i:j]
+			if ocrSplitVocab[w] {
+				score := dp[i] + len(w)*len(w)
+				if score > dp[j] {
+					dp[j] = score
+					prev[j] = i
+				}
+			}
+		}
+	}
+	if dp[n] < 0 {
+		return tok
+	}
+	var parts []string
+	for cur := n; cur > 0; cur = prev[cur] {
+		p := prev[cur]
+		parts = append(parts, tok[p:cur])
+	}
+	if len(parts) < 2 {
+		return tok
+	}
+	for l, r := 0, len(parts)-1; l < r; l, r = l+1, r-1 {
+		parts[l], parts[r] = parts[r], parts[l]
+	}
+	return strings.Join(parts, " ")
+}
+
 func normalizeOCRText(text string) string {
 	out := text
 	for _, pair := range ocrFixPairs {
@@ -67,6 +131,8 @@ func normalizeOCRText(text string) string {
 	}
 	out = ocrRpGlueRe.ReplaceAllString(out, "Rp $1")
 	out = ocrLetterDigitGlueRe.ReplaceAllString(out, "$1 $2")
+	out = ocrDigitLetterGlueRe.ReplaceAllString(out, "$1 $2")
+	out = ocrAlphaTokenRe.ReplaceAllStringFunc(out, splitGluedAlphaToken)
 	return out
 }
 
@@ -108,11 +174,7 @@ func cosineSimilarity(a, b []float64) float64 {
 	return dot
 }
 
-func isShortBannerLine(line string) bool {
-	words := strings.Fields(line)
-	if len(words) == 0 || len(words) > 6 {
-		return false
-	}
+func isAllUpperLine(line string) bool {
 	hasAlpha := false
 	for _, r := range line {
 		if unicode.IsLetter(r) {
@@ -123,6 +185,21 @@ func isShortBannerLine(line string) bool {
 		}
 	}
 	return hasAlpha
+}
+
+func isShortBannerLine(line string) bool {
+	trimmed := strings.TrimSpace(line)
+	if bannerLabelRegex.MatchString(trimmed) {
+		return true
+	}
+	if len(trimmed) > 16 {
+		return false
+	}
+	words := strings.Fields(trimmed)
+	if len(words) == 0 || len(words) > 2 {
+		return false
+	}
+	return isAllUpperLine(trimmed)
 }
 
 func mergeWrappedLines(lines []string) []string {
@@ -142,6 +219,10 @@ func mergeWrappedLines(lines []string) []string {
 			flush()
 			continue
 		}
+		if captionMetaRegex.MatchString(line) {
+			flush()
+			continue
+		}
 		if current == "" {
 			current = line
 			if strings.HasSuffix(line, ".") || strings.HasSuffix(line, "!") || strings.HasSuffix(line, "?") || isShortBannerLine(line) {
@@ -150,12 +231,20 @@ func mergeWrappedLines(lines []string) []string {
 			continue
 		}
 
-		if bulletPrefixRe.MatchString(line) || isShortBannerLine(line) {
+		if bulletPrefixRe.MatchString(line) || (isShortBannerLine(line) && !(isAllUpperLine(current) && isAllUpperLine(line) && !bannerLabelRegex.MatchString(line))) {
 			flush()
 			current = line
 			if isShortBannerLine(line) {
 				flush()
 			}
+			continue
+		}
+
+		currentUpper := isAllUpperLine(current)
+		lineUpper := isAllUpperLine(line)
+		if !currentUpper && lineUpper {
+			flush()
+			current = line
 			continue
 		}
 
